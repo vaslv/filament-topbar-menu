@@ -580,8 +580,11 @@ without touching any migration repository, use the dedicated command:
 php artisan filament-topbar-menu:create-table
 ```
 
-It creates the menu table on the configured connection when it is missing and
-does nothing otherwise, so it is safe to keep in every app's deploy script.
+It creates the menu table on the configured connection when it is missing,
+otherwise brings an existing one up to date (the `favicon_data` column, the
+`timestamptz` conversion on PostgreSQL — see "Timestamps on PostgreSQL"), and
+does nothing once it is current, so it is safe to keep in every app's deploy
+script.
 Do **not** use `php artisan migrate --database=menu`: that relocates the
 migration repository to the `menu` connection and replays *every* pending
 application migration against the shared database.

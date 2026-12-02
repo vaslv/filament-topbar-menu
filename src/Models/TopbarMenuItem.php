@@ -3,6 +3,7 @@
 namespace Vaslv\FilamentTopbarMenu\Models;
 
 use BladeUI\Icons\Exceptions\SvgNotFound;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -141,12 +142,10 @@ class TopbarMenuItem extends Model
      * A `timestamptz` value comes back in the session zone; hand it out in
      * PHP's default zone (`app.timezone`), the way a naive column always did.
      *
-     * No return type: an app may switch the Date factory to CarbonImmutable.
-     *
-     * @param  mixed  $value
-     * @return Carbon
+     * CarbonInterface, not Carbon: an app may switch the Date factory to
+     * CarbonImmutable.
      */
-    protected function asDateTime($value)
+    protected function asDateTime(mixed $value): CarbonInterface
     {
         return parent::asDateTime($value)->setTimezone(date_default_timezone_get());
     }

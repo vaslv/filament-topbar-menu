@@ -23,7 +23,7 @@ class MenuTableSchema
     /**
      * The moment columns of the menu table.
      */
-    public const TIMESTAMP_COLUMNS = ['created_at', 'updated_at'];
+    private const TIMESTAMP_COLUMNS = ['created_at', 'updated_at'];
 
     /**
      * The budget for the timestamp conversion, both for acquiring the table
@@ -226,24 +226,6 @@ class MenuTableSchema
             to: 'timestamp(0) without time zone',
             timezone: $timezone ?? $this->storedTimezone(),
         );
-    }
-
-    /**
-     * The data types of the moment columns, as information_schema reports them
-     * (`timestamp with time zone`, …), keyed by column. Empty when the table is
-     * missing or the driver is not PostgreSQL.
-     *
-     * @return array<string, string>
-     */
-    public function timestampColumnTypes(): array
-    {
-        $connection = DB::connection($this->connection());
-
-        if ($connection->getDriverName() !== 'pgsql' || ! $this->exists()) {
-            return [];
-        }
-
-        return $this->readTimestampColumnTypes($connection);
     }
 
     /**

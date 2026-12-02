@@ -44,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   converts an existing naive table, for menus on a dedicated connection that
   never see the migration.
 - **`MenuTableSchema::convertTimestampsToTz()` / `revertTimestampsToNaive()` /
-  `timestampColumnTypes()` / `storedTimezone()`**, and the
+  `storedTimezone()`**, and the
   `command.timestamps_converted` translation key in all 13 languages.
 
 ## [1.12.0]
