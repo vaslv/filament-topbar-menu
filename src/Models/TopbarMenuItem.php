@@ -121,6 +121,37 @@ class TopbarMenuItem extends Model
     ];
 
     /**
+     * On PostgreSQL the moment columns are `timestamptz`, which reads a bare
+     * `Y-m-d H:i:s` in the SESSION zone — not `app.timezone`, the zone Carbon
+     * formatted it in. Writing the offset makes the stored moment independent
+     * of the session. On a not-yet-converted naive column PostgreSQL ignores
+     * the offset and stores the same wall time as before, so the format is
+     * safe on either side of the upgrade migration.
+     */
+    public function getDateFormat(): string
+    {
+        if ($this->dateFormat === null && $this->getConnection()->getDriverName() === 'pgsql') {
+            return 'Y-m-d H:i:sP';
+        }
+
+        return parent::getDateFormat();
+    }
+
+    /**
+     * A `timestamptz` value comes back in the session zone; hand it out in
+     * PHP's default zone (`app.timezone`), the way a naive column always did.
+     *
+     * No return type: an app may switch the Date factory to CarbonImmutable.
+     *
+     * @param  mixed  $value
+     * @return Carbon
+     */
+    protected function asDateTime($value)
+    {
+        return parent::asDateTime($value)->setTimezone(date_default_timezone_get());
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

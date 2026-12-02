@@ -150,6 +150,7 @@ return [
         'table_created' => 'Menütabelle ":table" wurde auf der Verbindung ":connection" erstellt.',
         'table_exists' => 'Menütabelle ":table" existiert bereits auf der Verbindung ":connection"; nichts zu tun.',
         'column_added' => 'Spalte ":column" zur Menütabelle ":table" hinzugefügt.',
+        'timestamps_converted' => 'Spalten :columns der Menütabelle ":table" in timestamptz umgewandelt (gespeicherte Werte gelesen als :timezone).',
         'copied' => ':count Menüeintrag/-einträge von der Standardverbindung nach ":connection" kopiert.',
         'copy_skipped_existing' => 'Kopieren übersprungen: Das Menü auf ":connection" enthält bereits Einträge; das lokale Menü dieser App wird nicht hineingemischt.',
         'copy_skipped_no_dedicated' => 'Kopieren übersprungen: Keine dedizierte Verbindung konfiguriert; das Menü liegt bereits auf der Standardverbindung.',

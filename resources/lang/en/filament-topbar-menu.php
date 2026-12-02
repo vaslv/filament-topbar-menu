@@ -150,6 +150,7 @@ return [
         'table_created' => 'Menu table ":table" created on the ":connection" connection.',
         'table_exists' => 'Menu table ":table" already exists on the ":connection" connection; nothing to do.',
         'column_added' => 'Column ":column" added to the menu table ":table".',
+        'timestamps_converted' => 'Columns :columns of the menu table ":table" converted to timestamptz (stored values read as :timezone).',
         'copied' => 'Copied :count menu item(s) from the default connection to ":connection".',
         'copy_skipped_existing' => 'Copy skipped: the menu on ":connection" already has items; not merging this app\'s local menu into it.',
         'copy_skipped_no_dedicated' => 'Copy skipped: no dedicated connection is configured; the menu already lives on the default connection.',

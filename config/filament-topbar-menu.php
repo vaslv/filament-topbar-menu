@@ -45,6 +45,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Zone of the stored timestamps (PostgreSQL)
+    |--------------------------------------------------------------------------
+    |
+    | Since 1.13.0 `created_at` / `updated_at` are `timestamptz` on PostgreSQL.
+    | Older installs created them as `timestamp without time zone`, holding the
+    | wall time of `app.timezone` as it was AT EACH WRITE. The upgrade migration
+    | (and `filament-topbar-menu:create-table`) reads those values in this zone.
+    |
+    | Unset, it falls back to the current `app.timezone`. Set it explicitly when
+    | that is not the zone the rows were written in: `app.timezone` changed
+    | during the table's life, or several apps with different zones write one
+    | shared menu table. Not used once the columns are `timestamptz`.
+    |
+    */
+
+    'stored_timezone' => env('FILAMENT_TOPBAR_MENU_STORED_TIMEZONE') ?: null,
+
+    /*
+    |--------------------------------------------------------------------------
     | Cache
     |--------------------------------------------------------------------------
     |

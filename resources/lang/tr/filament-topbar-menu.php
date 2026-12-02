@@ -150,6 +150,7 @@ return [
         'table_created' => '":table" menü tablosu ":connection" bağlantısında oluşturuldu.',
         'table_exists' => '":table" menü tablosu ":connection" bağlantısında zaten mevcut; yapılacak bir şey yok.',
         'column_added' => '":column" sütunu ":table" menü tablosuna eklendi.',
+        'timestamps_converted' => '":table" menü tablosunun :columns sütunları timestamptz türüne dönüştürüldü (kayıtlı değerler :timezone olarak okundu).',
         'copied' => 'Varsayılan bağlantıdan ":connection" bağlantısına :count menü öğesi kopyalandı.',
         'copy_skipped_existing' => 'Kopyalama atlandı: ":connection" üzerindeki menüde zaten öğeler var; bu uygulamanın yerel menüsü onunla birleştirilmedi.',
         'copy_skipped_no_dedicated' => 'Kopyalama atlandı: özel bir bağlantı yapılandırılmamış; menü zaten varsayılan bağlantıda.',

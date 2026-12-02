@@ -24,7 +24,8 @@ use Vaslv\FilamentTopbarMenu\Support\MenuTransfer;
 class CreateTableCommand extends Command
 {
     protected $signature = 'filament-topbar-menu:create-table
-        {--copy-from-default : Copy the menu from the default connection when the dedicated menu is still empty}';
+        {--copy-from-default : Copy the menu from the default connection when the dedicated menu is still empty}
+        {--stored-timezone= : The zone the existing naive created_at/updated_at values were written in (default: filament-topbar-menu.stored_timezone, then app.timezone)}';
 
     protected $description = 'Create the topbar menu items table on the configured connection, regardless of recorded migration state';
 
@@ -51,6 +52,26 @@ class CreateTableCommand extends Command
             $this->components->info(__('filament-topbar-menu::filament-topbar-menu.command.column_added', [
                 'column' => 'favicon_data',
                 'table' => $schema->table(),
+            ]));
+        }
+
+        // The same applies to the PostgreSQL timestamptz conversion: an
+        // existing table on a dedicated connection never sees the migration.
+        $storedTimezone = $this->option('stored-timezone') ?: $schema->storedTimezone();
+
+        try {
+            $converted = $schema->convertTimestampsToTz($storedTimezone);
+        } catch (InvalidArgumentException $e) {
+            $this->components->error($e->getMessage());
+
+            return self::FAILURE;
+        }
+
+        if ($converted !== []) {
+            $this->components->info(__('filament-topbar-menu::filament-topbar-menu.command.timestamps_converted', [
+                'columns' => implode(', ', $converted),
+                'table' => $schema->table(),
+                'timezone' => $storedTimezone,
             ]));
         }
 

@@ -150,6 +150,7 @@ return [
         'table_created' => '菜单表 “:table” 已在 “:connection” 连接上创建。',
         'table_exists' => '菜单表 “:table” 已存在于 “:connection” 连接上，无需操作。',
         'column_added' => '已向菜单表 ":table" 添加列 ":column"。',
+        'timestamps_converted' => '已将菜单表 ":table" 的列 :columns 转换为 timestamptz（已存储的值按 :timezone 解读）。',
         'copied' => '已从默认连接复制 :count 个菜单项到 “:connection”。',
         'copy_skipped_existing' => '已跳过复制：“:connection” 上的菜单已有菜单项，不会合并本应用的本地菜单。',
         'copy_skipped_no_dedicated' => '已跳过复制：未配置专用连接，菜单已位于默认连接上。',

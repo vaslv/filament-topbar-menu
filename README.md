@@ -519,6 +519,10 @@ return [
     // env variable to a dedicated connection to keep the menu in a separate,
     // possibly shared, database (see "Shared menu across projects" below).
     'connection' => env('FILAMENT_TOPBAR_MENU_DB_CONNECTION') ?: null,
+    // PostgreSQL only: the zone the naive created_at / updated_at of a table
+    // created before 1.13.0 were written in. Unset, it falls back to the
+    // current app.timezone (see "Timestamps on PostgreSQL" below).
+    'stored_timezone' => env('FILAMENT_TOPBAR_MENU_STORED_TIMEZONE') ?: null,
     // A PREFIX, not the whole key: the connection and the table the menu was
     // read from are appended, so changing either cannot serve the previous
     // database's menu until the entry expires.
@@ -706,6 +710,106 @@ not a security boundary, and grants no access either way.
   into the test environment, feature tests write straight into the real shared
   menu — and an import with `replace` wipes it. Unset the variable in
   `phpunit.xml` or point it at a dedicated test connection.
+
+## Timestamps on PostgreSQL
+
+Since 1.13.0 `created_at` and `updated_at` are `timestamptz` on PostgreSQL.
+Earlier versions created them as `timestamp without time zone`: a bare wall
+time, written by Eloquent in the app's `app.timezone` as it was at each write,
+and read back through whatever the session zone happens to be. On MySQL both
+versions create `TIMESTAMP` and SQLite has no column types, so nothing changes
+there.
+
+- **New installs** get `timestamp(0) with time zone` straight away — from the
+  migration and from `filament-topbar-menu:create-table` alike.
+- **Existing installs** are converted by the package migration
+  `convert_filament_topbar_menu_items_timestamps_to_timestamptz`, which runs
+  with `php artisan migrate` on the menu's own connection. Each stored value is
+  read as wall time in the *stored zone* —
+  `ALTER COLUMN … TYPE timestamptz USING … AT TIME ZONE '<stored zone>'`, or a
+  plain cast under `SET LOCAL TIME ZONE 'UTC'` when that zone is `UTC`. Only
+  columns that are still `timestamp without time zone` are touched, so a table
+  your app has already converted, a fresh install and a re-run are all no-ops.
+  The applied zone and columns are written to the app log
+  (`filament-topbar-menu: converted timestamp columns to timestamptz`).
+- **A menu on a dedicated connection** whose create migration ran before the
+  switch is converted by the command, which also takes the zone as an option:
+
+  ```bash
+  php artisan filament-topbar-menu:create-table --stored-timezone=Europe/Moscow
+  ```
+
+- **Writes** carry their UTC offset on PostgreSQL from 1.13.0 on, so a session
+  zone that differs from `app.timezone` no longer shifts new values; read
+  values are returned in `app.timezone`, as before.
+
+The conversion takes the table's `ACCESS EXCLUSIVE` lock in its own
+transaction with `lock_timeout` and `statement_timeout` of 5 s: the table is a
+handful of rows, so a timeout means another session holds the lock. Nothing is
+changed then — re-run the deploy.
+
+### Before you upgrade: which zone wrote the rows?
+
+The stored zone is `filament-topbar-menu.stored_timezone`
+(`FILAMENT_TOPBAR_MENU_STORED_TIMEZONE`), falling back to the **current**
+`app.timezone`. The package cannot see the table's history, so check it:
+
+1. Whether there is anything to convert:
+
+   ```sql
+   SELECT column_name, data_type
+     FROM information_schema.columns
+    WHERE table_name = 'filament_topbar_menu_items'
+      AND column_name IN ('created_at', 'updated_at');
+   ```
+
+   `timestamp with time zone` everywhere: the migration will change nothing.
+
+2. Every app that writes the table, and its `app.timezone` over the table's
+   whole life: `php artisan tinker --execute="echo config('app.timezone');"`
+   now, the history of `APP_TIMEZONE` in your env files and of
+   `config/app.php` in git (`git log -p -S timezone -- config/app.php`).
+3. One or two rows against a record with a known zone — the time you created
+   an item according to an audit log, a deploy log or a chat message. A fresh
+   row compared with `now()` proves nothing: it depends on the zone you are
+   checking.
+
+Then:
+
+- **One zone, and it is today's `app.timezone`** — nothing to configure.
+- **One zone, but not today's** (`app.timezone` changed since the rows were
+  written) — set `FILAMENT_TOPBAR_MENU_STORED_TIMEZONE` to it before migrating.
+- **Different zones for different rows** — `app.timezone` changed during the
+  table's life, or apps with different zones write one shared menu table. The
+  migration applies one zone to every row, so first fix the rows written in the
+  other zone (or accept the shift on them) and set the option to the zone the
+  rest were written in.
+
+**Shared menu:** the first app to run `migrate` or `create-table` converts the
+table for everyone, with *its* stored zone — set the same
+`FILAMENT_TOPBAR_MENU_STORED_TIMEZONE` in every app that shares it, and upgrade
+them together. An app still on an earlier version writes a bare wall time into
+the converted columns, which PostgreSQL reads in that app's session zone: right
+only where the connection's session zone equals `app.timezone`.
+
+### Rolling back
+
+On the app's default connection `php artisan migrate:rollback` (while the
+conversion is in the last batch) turns the columns back into
+`timestamp(0) without time zone`, writing each moment as wall time in the same
+stored zone, so a round trip restores the original values. On a dedicated
+connection the rollback is a no-op, as for the package's other migrations: one
+app must not change a table the fleet shares. Revert it by hand, with the zone
+the conversion logged:
+
+```sql
+ALTER TABLE filament_topbar_menu_items
+  ALTER COLUMN created_at TYPE timestamp(0) without time zone USING created_at AT TIME ZONE 'Europe/Moscow',
+  ALTER COLUMN updated_at TYPE timestamp(0) without time zone USING updated_at AT TIME ZONE 'Europe/Moscow';
+```
+
+Downgrading the package without reverting the columns leaves them
+`timestamptz`, with the write caveat of the shared-menu note above.
 
 ## Caching
 

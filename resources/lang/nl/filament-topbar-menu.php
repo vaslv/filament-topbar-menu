@@ -150,6 +150,7 @@ return [
         'table_created' => 'Menutabel ":table" is aangemaakt op de verbinding ":connection".',
         'table_exists' => 'Menutabel ":table" bestaat al op de verbinding ":connection"; niets te doen.',
         'column_added' => 'Kolom ":column" toegevoegd aan de menutabel ":table".',
+        'timestamps_converted' => 'Kolommen :columns van de menutabel ":table" omgezet naar timestamptz (opgeslagen waarden gelezen als :timezone).',
         'copied' => ':count menu-item(s) gekopieerd van de standaardverbinding naar ":connection".',
         'copy_skipped_existing' => 'Kopiëren overgeslagen: het menu op ":connection" bevat al items; het lokale menu van deze app wordt er niet mee samengevoegd.',
         'copy_skipped_no_dedicated' => 'Kopiëren overgeslagen: er is geen speciale verbinding geconfigureerd; het menu staat al op de standaardverbinding.',

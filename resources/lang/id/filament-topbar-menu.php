@@ -150,6 +150,7 @@ return [
         'table_created' => 'Tabel menu ":table" dibuat pada koneksi ":connection".',
         'table_exists' => 'Tabel menu ":table" sudah ada pada koneksi ":connection"; tidak ada yang perlu dilakukan.',
         'column_added' => 'Kolom ":column" ditambahkan ke tabel menu ":table".',
+        'timestamps_converted' => 'Kolom :columns pada tabel menu ":table" diubah ke timestamptz (nilai tersimpan dibaca sebagai :timezone).',
         'copied' => ':count item menu disalin dari koneksi bawaan ke ":connection".',
         'copy_skipped_existing' => 'Penyalinan dilewati: menu pada ":connection" sudah berisi item; menu lokal aplikasi ini tidak digabungkan.',
         'copy_skipped_no_dedicated' => 'Penyalinan dilewati: tidak ada koneksi khusus yang dikonfigurasi; menu sudah berada pada koneksi bawaan.',

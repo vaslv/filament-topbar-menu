@@ -150,6 +150,7 @@ return [
         'table_created' => 'جدول منو «:table» روی اتصال «:connection» ایجاد شد.',
         'table_exists' => 'جدول منو «:table» از قبل روی اتصال «:connection» وجود دارد؛ کاری برای انجام نیست.',
         'column_added' => 'ستون ":column" به جدول منوی ":table" افزوده شد.',
+        'timestamps_converted' => 'ستون\u200cهای :columns جدول منوی ":table" به timestamptz تبدیل شدند (مقادیر ذخیره\u200cشده با منطقهٔ زمانی :timezone خوانده شدند).',
         'copied' => ':count آیتم منو از اتصال پیش‌فرض به «:connection» کپی شد.',
         'copy_skipped_existing' => 'کپی انجام نشد: منوی روی «:connection» از قبل آیتم دارد؛ منوی محلی این برنامه با آن ادغام نمی‌شود.',
         'copy_skipped_no_dedicated' => 'کپی انجام نشد: اتصال اختصاصی پیکربندی نشده است؛ منو از قبل روی اتصال پیش‌فرض قرار دارد.',

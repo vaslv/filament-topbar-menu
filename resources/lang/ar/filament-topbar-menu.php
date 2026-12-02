@@ -150,6 +150,7 @@ return [
         'table_created' => 'تم إنشاء جدول القائمة ":table" على الاتصال ":connection".',
         'table_exists' => 'جدول القائمة ":table" موجود بالفعل على الاتصال ":connection"؛ لا يوجد ما يمكن فعله.',
         'column_added' => 'تمت إضافة العمود ":column" إلى جدول القائمة ":table".',
+        'timestamps_converted' => 'تم تحويل الأعمدة :columns في جدول القائمة ":table" إلى timestamptz (القيم المخزنة قُرئت بتوقيت :timezone).',
         'copied' => 'تم نسخ :count من عناصر القائمة من الاتصال الافتراضي إلى ":connection".',
         'copy_skipped_existing' => 'تم تخطي النسخ: القائمة على ":connection" تحتوي على عناصر بالفعل؛ لن تُدمج فيها القائمة المحلية لهذا التطبيق.',
         'copy_skipped_no_dedicated' => 'تم تخطي النسخ: لا يوجد اتصال مخصص مُعدّ؛ القائمة موجودة بالفعل على الاتصال الافتراضي.',

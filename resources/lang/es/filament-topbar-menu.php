@@ -150,6 +150,7 @@ return [
         'table_created' => 'La tabla del menú «:table» se creó en la conexión «:connection».',
         'table_exists' => 'La tabla del menú «:table» ya existe en la conexión «:connection»; nada que hacer.',
         'column_added' => 'Columna ":column" añadida a la tabla del menú ":table".',
+        'timestamps_converted' => 'Columnas :columns de la tabla del menú ":table" convertidas a timestamptz (valores guardados leídos como :timezone).',
         'copied' => 'Se copiaron :count elemento(s) del menú desde la conexión predeterminada a «:connection».',
         'copy_skipped_existing' => 'Copia omitida: el menú en «:connection» ya tiene elementos; no se fusiona el menú local de esta aplicación.',
         'copy_skipped_no_dedicated' => 'Copia omitida: no hay una conexión dedicada configurada; el menú ya vive en la conexión predeterminada.',

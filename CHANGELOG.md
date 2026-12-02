@@ -5,6 +5,48 @@ All notable changes to `filament-topbar-menu` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.0]
+
+### Changed
+
+- **`created_at` / `updated_at` are `timestamptz` on PostgreSQL.** They were
+  `timestamp without time zone`: a bare wall time in `app.timezone`, read back
+  through whatever the session zone happened to be. New installs get
+  `timestamp(0) with time zone` from both the migration and
+  `filament-topbar-menu:create-table`; MySQL (`TIMESTAMP` either way) and SQLite
+  are unchanged.
+- **Existing PostgreSQL tables are converted** by a new package migration,
+  `convert_filament_topbar_menu_items_timestamps_to_timestamptz`, on the menu's
+  own connection: `USING … AT TIME ZONE '<stored zone>'`, or a plain cast under
+  `SET LOCAL TIME ZONE 'UTC'` when that zone is `UTC`. Only columns that are
+  still naive are touched — a fresh install, a table the app converted itself
+  and a re-run are no-ops — and the type check runs under the table lock, so
+  apps migrating one shared menu at once cannot convert it twice. One
+  transaction with `lock_timeout` / `statement_timeout` of 5 s, the resulting
+  type verified, the applied zone logged. **Check which zone wrote your rows
+  before upgrading** — see "Timestamps on PostgreSQL" in the README.
+- **Writes carry their UTC offset on PostgreSQL** (`Y-m-d H:i:sP`), so a session
+  zone other than `app.timezone` no longer shifts new values; read values are
+  returned in `app.timezone`, as before. A not-yet-converted naive column
+  ignores the offset and stores the same wall time as before.
+- **Rollback:** `migrate:rollback` on the default connection returns the
+  columns to `timestamp(0) without time zone` in the same stored zone; on a
+  dedicated connection it is a no-op, like the package's other migrations, and
+  the README gives the manual `ALTER`.
+
+### Added
+
+- **`stored_timezone` config option** (`FILAMENT_TOPBAR_MENU_STORED_TIMEZONE`):
+  the zone the naive values were written in, for a table whose `app.timezone`
+  changed or that apps with different zones share. Unset, it falls back to the
+  current `app.timezone`.
+- **`filament-topbar-menu:create-table --stored-timezone=`**: the command also
+  converts an existing naive table, for menus on a dedicated connection that
+  never see the migration.
+- **`MenuTableSchema::convertTimestampsToTz()` / `revertTimestampsToNaive()` /
+  `timestampColumnTypes()` / `storedTimezone()`**, and the
+  `command.timestamps_converted` translation key in all 13 languages.
+
 ## [1.12.0]
 
 ### Added
