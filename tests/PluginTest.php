@@ -68,6 +68,35 @@ class PluginTest extends TestCase
         $this->assertStringNotContainsString('background-image', $html);
     }
 
+    public function test_a_group_whose_children_cannot_render_is_not_an_empty_dropdown(): void
+    {
+        $group = TopbarMenuItem::create([
+            'label' => 'Tools',
+            'type' => TopbarMenuItem::TYPE_URL,
+            'url' => 'https://tools.example.com',
+        ]);
+
+        // A route that does not exist in this app: the child resolves to no URL.
+        TopbarMenuItem::create([
+            'label' => 'Gone',
+            'type' => TopbarMenuItem::TYPE_ROUTE,
+            'route' => 'route.that.does.not.exist',
+            'parent_id' => $group->id,
+        ]);
+
+        foreach (['menu', 'mobile-menu'] as $view) {
+            $html = view("filament-topbar-menu::{$view}", [
+                'items' => app(TopbarMenu::class)->visibleItems(),
+                'user' => null,
+            ])->render();
+
+            // Rendered as the plain link it is, not as a toggle opening nothing.
+            $this->assertStringContainsString('href="https://tools.example.com"', $html, $view);
+            $this->assertStringNotContainsString('fi-dropdown', $html, $view);
+            $this->assertStringNotContainsString('topbar_menu_Tools', $html, $view);
+        }
+    }
+
     public function test_a_child_favicon_survives_in_the_mobile_menu(): void
     {
         $parent = TopbarMenuItem::create([

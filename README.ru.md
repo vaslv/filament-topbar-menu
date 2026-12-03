@@ -907,7 +907,7 @@ Filament и его страницы, protected- и private-члены, разм�
   `treeOrdered`, константы `TYPE_*`, `TARGET_*`, `VISIBILITY_*`, `SORT_*`,
   `LINK_SCHEMES`, `URL_MAX_LENGTH`, `FAVICON_DATA_TYPES` и `FAVICON_MAX_BYTES_DEFAULT`,
   а также её публичные методы (`isVisibleTo()`, `visibleChildren()`,
-  `isActive()`, `isBranchActive()`, `resolveUrl()`, `resolveTarget()`,
+  `isActive()`, `isBranchActive()`, `resolveUrl()`, `resolveTarget()`, `opensInNewTab()`,
   `displayIcon()`, статические валидаторы `isRenderableUrl()`,
   `isStorableFaviconUrl()`, `isStorableFaviconData()`, `safeIconName()` и
   хелперы видимости).

@@ -607,6 +607,14 @@ class TopbarMenuItem extends Model
     }
 
     /**
+     * Whether the link opens in a new tab — resolveTarget() as the views need it.
+     */
+    public function opensInNewTab(): bool
+    {
+        return $this->resolveTarget() === self::TARGET_BLANK;
+    }
+
+    /**
      * @return BelongsTo<TopbarMenuItem, $this>
      */
     public function parent(): BelongsTo

@@ -901,7 +901,7 @@ classes inside the views — is internal and may change in any release.
   `treeOrdered` scopes, the `TYPE_*`, `TARGET_*`, `VISIBILITY_*`, `SORT_*`,
   `LINK_SCHEMES`, `URL_MAX_LENGTH`, `FAVICON_DATA_TYPES` and `FAVICON_MAX_BYTES_DEFAULT`
   constants, and its public methods (`isVisibleTo()`, `visibleChildren()`,
-  `isActive()`, `isBranchActive()`, `resolveUrl()`, `resolveTarget()`,
+  `isActive()`, `isBranchActive()`, `resolveUrl()`, `resolveTarget()`, `opensInNewTab()`,
   `displayIcon()`, the static validators `isRenderableUrl()`,
   `isStorableFaviconUrl()`, `isStorableFaviconData()`, `safeIconName()`, and the
   visibility helpers).

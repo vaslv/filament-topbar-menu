@@ -17,9 +17,14 @@
     <ul class="fi-topbar-nav-groups">
         @foreach ($items as $item)
             @php
-                $children = $item->visibleChildren($user ?? null);
+                // Only children that can render: a group whose children all
+                // resolve to no URL (a route this app lacks) is a plain link,
+                // not a toggle opening an empty list.
+                $children = $item->visibleChildren($user ?? null)
+                    ->filter(fn (TopbarMenuItem $child): bool => filled($child->resolveUrl()))
+                    ->values();
                 $url = $item->resolveUrl();
-                $itemNewTab = $item->resolveTarget() === TopbarMenuItem::TARGET_BLANK;
+                $itemNewTab = $item->opensInNewTab();
                 // The favicon takes precedence over the (validated) icon; an
                 // unknown icon name resolves to null instead of a 500 — see
                 // TopbarMenuItem::displayIcon().
@@ -50,25 +55,19 @@
 
                     <x-filament::dropdown.list>
                         @foreach ($children as $child)
-                            @php
-                                $childUrl = $child->resolveUrl();
-                            @endphp
-
-                            @if ($childUrl)
-                                {{-- The marker goes in the icon slot, not in `image`: Filament
-                                     renders a slash-containing string there as an <img>, while
-                                     `image` is an avatar-style circle that crops a square favicon.
-                                     Same marker the top-level items use — see displayIcon(). --}}
-                                <x-filament::dropdown.list.item
-                                    tag="a"
-                                    :href="$childUrl"
-                                    :icon="$child->displayIcon()"
-                                    :target="$child->resolveTarget() === TopbarMenuItem::TARGET_BLANK ? '_blank' : null"
-                                    :color="$child->isActive() ? 'primary' : 'gray'"
-                                >
-                                    {{ $child->label }}
-                                </x-filament::dropdown.list.item>
-                            @endif
+                            {{-- The marker goes in the icon slot, not in `image`: Filament
+                                 renders a slash-containing string there as an <img>, while
+                                 `image` is an avatar-style circle that crops a square favicon.
+                                 Same marker the top-level items use — see displayIcon(). --}}
+                            <x-filament::dropdown.list.item
+                                tag="a"
+                                :href="$child->resolveUrl()"
+                                :icon="$child->displayIcon()"
+                                :target="$child->opensInNewTab() ? '_blank' : null"
+                                :color="$child->isActive() ? 'primary' : 'gray'"
+                            >
+                                {{ $child->label }}
+                            </x-filament::dropdown.list.item>
                         @endforeach
                     </x-filament::dropdown.list>
                 </x-filament::dropdown>

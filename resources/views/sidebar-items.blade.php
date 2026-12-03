@@ -15,9 +15,12 @@
 
 @foreach ($items as $item)
     @php
-        $children = $item->visibleChildren($user ?? null);
+        // Only children that can render — see menu.blade.php.
+        $children = $item->visibleChildren($user ?? null)
+            ->filter(fn (TopbarMenuItem $child): bool => filled($child->resolveUrl()))
+            ->values();
         $url = $item->resolveUrl();
-        $itemNewTab = $item->resolveTarget() === TopbarMenuItem::TARGET_BLANK;
+        $itemNewTab = $item->opensInNewTab();
         // The favicon takes precedence over the (validated) icon; an unknown
         // icon name resolves to null instead of a 500 — see displayIcon().
         $itemIcon = $item->displayIcon();
@@ -40,10 +43,6 @@
         @endif
     @else
         @php
-            $childItems = $children
-                ->filter(fn (TopbarMenuItem $child): bool => filled($child->resolveUrl()))
-                ->values();
-
             // Prefixed the way Filament prefixes its sub-navigation groups
             // (`sub_navigation_…`): the collapsed state lives in one shared
             // `collapsedGroups` store keyed by label, so an unprefixed key would
@@ -102,7 +101,7 @@
                 x-collapse.duration.200ms
                 class="fi-sidebar-group-items"
             >
-                @foreach ($childItems as $child)
+                @foreach ($children as $child)
                     {{-- Neither `grouped` nor `sub-grouped`: both make Filament
                          draw `fi-sidebar-item-grouped-border` — a dot joined by
                          connecting lines — for a child that has no icon, which
@@ -116,7 +115,7 @@
                         :url="$child->resolveUrl()"
                         :icon="$child->displayIcon()"
                         :active="$child->isActive()"
-                        :should-open-url-in-new-tab="$child->resolveTarget() === TopbarMenuItem::TARGET_BLANK"
+                        :should-open-url-in-new-tab="$child->opensInNewTab()"
                         :sidebar-collapsible="false"
                     >
                         {{ $child->label }}

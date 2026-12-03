@@ -48,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`filament-topbar-menu:create-table --stored-timezone=`**: the command also
   converts an existing naive table, for menus on a dedicated connection that
   never see the migration.
+- **`TopbarMenuItem::opensInNewTab()`**, the `VISIBILITY_*` and `SORT_*`
+  constants.
 - **`MenuTableSchema::convertTimestampsToTz()` / `revertTimestampsToNaive()` /
   `storedTimezone()`**, and the
   `command.timestamps_converted` translation key in all 13 languages.
@@ -94,6 +96,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`refresh-favicons` says when `--timeout` cut the run short**, naming how
   many items it never reached (new `command.stopped` key, all 13 languages),
   instead of a bare "Resolved 0 of 50" that read like fifty iconless sites.
+- **A group whose children all resolve to no URL** (routes this app does not
+  have) renders as the plain link it is, on desktop and mobile, instead of a
+  toggle opening an empty list.
 - **An import whose `url` or `favicon_url` is not a string** (a number, an
   object) is refused with the usual validation message naming the field,
   instead of reaching the URL check with a value it was never typed for.
