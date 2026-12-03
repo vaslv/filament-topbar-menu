@@ -1,4 +1,4 @@
-* text=auto
+* text=auto eol=lf
 
 # Keep the published package to what an installing application needs: the code,
 # the config, the migrations, the views, the translations, plus README, LICENSE
@@ -12,6 +12,7 @@
 /.gitattributes export-ignore
 /.gitignore export-ignore
 /phpunit.xml export-ignore
+/.editorconfig export-ignore
 /phpstan.neon.dist export-ignore
 /pint.json export-ignore
 /AGENTS.md export-ignore
