@@ -861,10 +861,9 @@ class TopbarMenuItemResource extends Resource
             return null;
         }
 
-        /** @var TopbarMenuPlugin $plugin */
         $plugin = $panel->getPlugin('filament-topbar-menu');
 
-        return $plugin;
+        return $plugin instanceof TopbarMenuPlugin ? $plugin : null;
     }
 
     /**

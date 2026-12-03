@@ -186,7 +186,6 @@ class TopbarMenu
         // `retrieved` — they were not retrieved from the database. This keeps a
         // cache hit free of model events (and any queries a host app's listener
         // might run) in addition to the query-free newFromBuilder path.
-        /** @var list<TopbarMenuItem> $roots */
         $roots = TopbarMenuItem::withoutEvents(
             fn (): array => array_map(fn (array $node): TopbarMenuItem => $this->hydrateNode($node), $snapshot),
         );

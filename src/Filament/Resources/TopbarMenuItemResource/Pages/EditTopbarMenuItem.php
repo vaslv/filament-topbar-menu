@@ -87,8 +87,11 @@ class EditTopbarMenuItem extends EditRecord
      */
     protected function mutateFormDataBeforeSave(array $data): array
     {
-        /** @var TopbarMenuItem $record */
         $record = $this->getRecord();
+
+        if (! $record instanceof TopbarMenuItem) {
+            return $data;
+        }
 
         $mode = $data['visibility_mode'] ?? null;
 
