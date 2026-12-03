@@ -81,6 +81,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   usual validation message (bounds in `TopbarMenuItem::SORT_MIN` /
   `SORT_MAX`), instead of failing in the database — or, on non-strict MySQL,
   being clamped silently.
+- **An import that fails for a reason other than the file** — a lost
+  connection, a constraint the validation does not cover — is reported to the
+  exception handler and shown as "The import failed" (new
+  `notifications.import_failed` key, all 13 languages) instead of being blamed
+  on the file without a trace in the logs.
 - **An import whose `url` or `favicon_url` is not a string** (a number, an
   object) is refused with the usual validation message naming the field,
   instead of reaching the URL check with a value it was never typed for.

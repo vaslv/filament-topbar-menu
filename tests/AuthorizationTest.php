@@ -13,6 +13,7 @@ use Filament\Actions\Contracts\HasActions;
 use Filament\FilamentServiceProvider;
 use Filament\Forms\FormsServiceProvider;
 use Filament\Infolists\InfolistsServiceProvider;
+use Filament\Notifications\Notification;
 use Filament\Notifications\NotificationsServiceProvider;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
@@ -23,6 +24,7 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Filament\Tables\TablesServiceProvider;
 use Filament\Widgets\WidgetsServiceProvider;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Component;
@@ -30,6 +32,7 @@ use Livewire\Features\SupportFileUploads\FileUploadConfiguration;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use ReflectionMethod;
 use ReflectionProperty;
+use RuntimeException;
 use Vaslv\FilamentTopbarMenu\Filament\Resources\TopbarMenuItemResource;
 use Vaslv\FilamentTopbarMenu\Filament\Resources\TopbarMenuItemResource\Pages\ListTopbarMenuItems;
 use Vaslv\FilamentTopbarMenu\Models\TopbarMenuItem;
@@ -61,6 +64,30 @@ class AuthorizationTest extends TestCase
         ]);
 
         $this->assertSame(0, TopbarMenuItem::query()->count());
+    }
+
+    public function test_an_import_that_fails_for_another_reason_is_reported_and_not_blamed_on_the_file(): void
+    {
+        Exceptions::fake();
+        $this->actingAsUserAllowedTo('viewAny', 'view', 'create');
+
+        // A lost connection or a constraint the validation does not know about:
+        // the file is fine, so "not a valid export" would send the admin
+        // hunting in the wrong place, and operators would never hear of it.
+        $this->app->instance(MenuTransfer::class, new class extends MenuTransfer
+        {
+            public function import(array $payload, bool $replace = false): int
+            {
+                throw new RuntimeException('connection lost');
+            }
+        });
+
+        $this->importAction(new ListTopbarMenuItems)->call([
+            'data' => ['file' => $this->uploadedExport(['plugin' => MenuTransfer::PLUGIN, 'items' => []]), 'replace' => false],
+        ]);
+
+        Exceptions::assertReported(RuntimeException::class);
+        Notification::assertNotified(__('filament-topbar-menu::filament-topbar-menu.notifications.import_failed'));
     }
 
     public function test_reordering_stays_behind_the_reorder_policy(): void

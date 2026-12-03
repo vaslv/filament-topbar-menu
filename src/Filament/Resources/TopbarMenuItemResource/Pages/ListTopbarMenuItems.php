@@ -184,10 +184,8 @@ class ListTopbarMenuItems extends ListRecords
                     ->visible(fn (): bool => TopbarMenuItemResource::canDeleteAny()),
             ])
             ->action(function (array $data): void {
-                /** @var TemporaryUploadedFile $file */
-                $file = $data['file'];
-
-                $contents = $file->get();
+                $file = $data['file'] ?? null;
+                $contents = $file instanceof TemporaryUploadedFile ? $file->get() : null;
                 $payload = is_string($contents) ? json_decode($contents, true) : null;
 
                 // Belt-and-suspenders: the replace toggle is hidden without the
@@ -208,13 +206,16 @@ class ListTopbarMenuItems extends ListRecords
                         ->send();
 
                     return;
-                } catch (\Throwable) {
+                } catch (\Throwable $exception) {
                     // The import runs in a transaction, so a failure here (a
-                    // storage read error, an unexpected DB constraint) has
-                    // already rolled back — surface it as a failed import
-                    // rather than a 500 on the panel page.
+                    // lost connection, an unexpected DB constraint) has already
+                    // rolled back. The file is not at fault, so say the import
+                    // failed rather than that the file is invalid, and report
+                    // it: only the exception handler can tell operators why.
+                    report($exception);
+
                     Notification::make()
-                        ->title($this->trans('notifications.import_invalid'))
+                        ->title($this->trans('notifications.import_failed'))
                         ->danger()
                         ->send();
 

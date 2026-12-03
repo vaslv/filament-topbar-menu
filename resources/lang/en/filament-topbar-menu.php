@@ -138,6 +138,7 @@ return [
         'favicons_stopped' => ':count item(s) were not attempted — the request ran out of time. Finish them with the refresh-favicons command.',
         'import_success' => ':count menu item(s) imported',
         'import_invalid' => 'The file is not a valid topbar menu export',
+        'import_failed' => 'The import failed — nothing was changed. The error has been logged.',
         'cache_flushed' => 'Menu cache flushed',
         'table_created' => 'Menu table created',
         'table_copied' => ':count menu item(s) copied from the default connection',

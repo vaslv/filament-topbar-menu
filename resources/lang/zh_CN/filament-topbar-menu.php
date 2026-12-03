@@ -138,6 +138,7 @@ return [
         'favicons_stopped' => '有 :count 个项目未处理 — 请求已超时。请使用 refresh-favicons 命令完成剩余部分。',
         'import_success' => '已导入 :count 个菜单项',
         'import_invalid' => '该文件不是有效的顶栏菜单导出文件',
+        'import_failed' => '导入失败——未做任何更改。错误已记录到日志。',
         'cache_flushed' => '菜单缓存已清除',
         'table_created' => '菜单表已创建',
         'table_copied' => '已从默认连接复制 :count 个菜单项',

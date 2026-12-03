@@ -138,6 +138,7 @@ return [
         'favicons_stopped' => ':count öğe işlenmedi — istek için ayrılan süre doldu. Bunları refresh-favicons komutuyla tamamlayın.',
         'import_success' => ':count menü öğesi içe aktarıldı',
         'import_invalid' => 'Dosya geçerli bir üst menü dışa aktarımı değil',
+        'import_failed' => 'İçe aktarma başarısız oldu — hiçbir şey değiştirilmedi. Hata günlüğe kaydedildi.',
         'cache_flushed' => 'Menü önbelleği temizlendi',
         'table_created' => 'Menü tablosu oluşturuldu',
         'table_copied' => 'Varsayılan bağlantıdan :count menü öğesi kopyalandı',

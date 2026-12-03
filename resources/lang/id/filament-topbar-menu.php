@@ -138,6 +138,7 @@ return [
         'favicons_stopped' => ':count item tidak diproses — waktu permintaan habis. Selesaikan dengan perintah refresh-favicons.',
         'import_success' => ':count item menu diimpor',
         'import_invalid' => 'File ini bukan ekspor menu bilah atas yang valid',
+        'import_failed' => 'Impor gagal — tidak ada yang diubah. Kesalahan telah dicatat.',
         'cache_flushed' => 'Cache menu dibersihkan',
         'table_created' => 'Tabel menu dibuat',
         'table_copied' => ':count item menu disalin dari koneksi bawaan',

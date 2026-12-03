@@ -138,6 +138,7 @@ return [
         'favicons_stopped' => ':count elemento/i non elaborati — la richiesta ha esaurito il tempo. Completali con il comando refresh-favicons.',
         'import_success' => ':count voci di menu importate',
         'import_invalid' => 'Il file non è un\'esportazione valida del menu superiore',
+        'import_failed' => 'Importazione non riuscita: non è stato modificato nulla. L’errore è stato registrato.',
         'cache_flushed' => 'Cache del menu svuotata',
         'table_created' => 'Tabella del menu creata',
         'table_copied' => ':count voci di menu copiate dalla connessione predefinita',

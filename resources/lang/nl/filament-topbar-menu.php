@@ -138,6 +138,7 @@ return [
         'favicons_stopped' => ':count item(s) zijn niet verwerkt — de aanvraag had geen tijd meer. Rond ze af met het commando refresh-favicons.',
         'import_success' => ':count menu-item(s) geïmporteerd',
         'import_invalid' => 'Het bestand is geen geldige export van het topbalkmenu',
+        'import_failed' => 'Het importeren is mislukt — er is niets gewijzigd. De fout is gelogd.',
         'cache_flushed' => 'Menucache geleegd',
         'table_created' => 'Menutabel aangemaakt',
         'table_copied' => ':count menu-item(s) gekopieerd van de standaardverbinding',

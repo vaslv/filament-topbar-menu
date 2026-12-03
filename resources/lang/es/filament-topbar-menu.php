@@ -138,6 +138,7 @@ return [
         'favicons_stopped' => ':count elemento(s) no se procesaron — la solicitud se quedó sin tiempo. Termínelos con el comando refresh-favicons.',
         'import_success' => ':count elemento(s) de menú importado(s)',
         'import_invalid' => 'El archivo no es una exportación de menú válida',
+        'import_failed' => 'La importación falló: no se cambió nada. El error se ha registrado.',
         'cache_flushed' => 'Caché del menú vaciada',
         'table_created' => 'Tabla del menú creada',
         'table_copied' => ':count elemento(s) del menú copiado(s) desde la conexión predeterminada',

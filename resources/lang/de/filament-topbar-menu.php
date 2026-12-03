@@ -138,6 +138,7 @@ return [
         'favicons_stopped' => ':count Eintrag/Einträge wurden nicht bearbeitet — die Anfrage hatte keine Zeit mehr. Schließen Sie sie mit dem Befehl refresh-favicons ab.',
         'import_success' => ':count Menüeintrag/-einträge importiert',
         'import_invalid' => 'Die Datei ist kein gültiger Menü-Export',
+        'import_failed' => 'Der Import ist fehlgeschlagen – es wurde nichts geändert. Der Fehler wurde protokolliert.',
         'cache_flushed' => 'Menü-Cache geleert',
         'table_created' => 'Menütabelle erstellt',
         'table_copied' => ':count Menüeintrag/-einträge von der Standardverbindung kopiert',
