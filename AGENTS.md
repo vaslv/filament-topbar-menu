@@ -42,14 +42,17 @@ rather than treating a green local run as the answer.
 
 ## Releasing
 
-Tags (`vX.Y.Z`) define versions; `main` is protected against force-push, so a
-tag can never be corrected after it is pushed. Sequence every release as:
+Tags (`X.Y.Z`, SemVer with no `v` prefix, annotated) define versions; `main`
+is protected against force-push, so a tag can never be corrected after it is
+pushed. Tags up to 1.12.0 were renamed from `vX.Y.Z` on the same commits —
+Composer reads both spellings as one version. Sequence every release as:
 
 1. Rename the `## [Unreleased]` heading in `CHANGELOG.md` to the exact version
    being tagged (e.g. `## [1.6.0]`) — **the tag name must appear in
    CHANGELOG.md before anything is pushed**. Update README if needed.
 2. Commit the docs (or amend them into the release commit).
-3. `git push`, then `git tag -a vX.Y.Z -m "vX.Y.Z"` and push the tag.
+3. `git push`, wait for green CI, then `git tag -a X.Y.Z -m "Release X.Y.Z"`
+   and push the tag.
 
 Never push a release whose changelog still says `Unreleased`, and never create
 a new tag just to fix docs — a docs commit on `main` is enough.
