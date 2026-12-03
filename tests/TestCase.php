@@ -41,24 +41,31 @@ abstract class TestCase extends Orchestra
     }
 
     /**
-     * Skip a test that is built on the in-memory SQLite the suite runs on by
-     * default, when the database matrix has pointed the default somewhere else.
+     * Guard of the `sqlite-fixture` group: tests whose FIXTURE is SQLite rather
+     * than whose SUBJECT is — a second `:memory:` connection standing in for a
+     * shared menu database, which RefreshDatabase only keeps alive while it is
+     * the app default, and a dropped table queried inside the wrapping
+     * transaction, which PostgreSQL answers by aborting the transaction rather
+     * than by failing one statement.
      *
-     * These are the tests whose FIXTURE is SQLite rather than whose SUBJECT is:
-     * a second `:memory:` connection standing in for a shared menu database,
-     * which RefreshDatabase only keeps alive while it is the app default, and a
-     * dropped table queried inside the wrapping transaction, which PostgreSQL
-     * answers by aborting the transaction rather than by failing one statement.
-     *
-     * They still run on every SQLite leg of the matrix, which is where their
-     * subject — routing between connections — actually lives. The matrix exists
-     * for the SQL a real server has to accept: the hand-written ORDER BY, the
-     * migrations, the column types.
+     * The group is selected per database (the CI matrix excludes it on the
+     * MySQL and PostgreSQL legs), so a run that lands here on another database
+     * is misconfigured and fails instead of skipping.
      */
     protected function requiresTheDefaultSqliteConnection(): void
     {
         if (config('database.default') !== 'testing') {
-            $this->markTestSkipped('Built on the in-memory SQLite connection; the database matrix covers dialects, not connection routing.');
+            $this->fail('The sqlite-fixture group needs the in-memory SQLite default connection; exclude it with --exclude-group sqlite-fixture on other databases.');
+        }
+    }
+
+    /**
+     * Guard of the `pgsql` group, which the PostgreSQL leg selects.
+     */
+    protected function requiresPostgres(): void
+    {
+        if (config('database.connections.'.config('database.default').'.driver') !== 'pgsql') {
+            $this->fail('The pgsql group needs TOPBAR_TEST_DB=pgsql; exclude it with --exclude-group pgsql on other databases.');
         }
     }
 

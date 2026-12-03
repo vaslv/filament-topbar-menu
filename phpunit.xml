@@ -10,6 +10,19 @@
             <directory>tests</directory>
         </testsuite>
     </testsuites>
+    <!--
+        Database-bound groups are selected, never skipped: each one fails when
+        it runs on the wrong database. This default fits a local run on the
+        in-memory SQLite; the MySQL and PostgreSQL legs override it with their
+        own exclude list (.github/workflows/tests.yml):
+          pgsql           needs TOPBAR_TEST_DB=pgsql
+          sqlite-fixture  needs the in-memory SQLite default connection
+    -->
+    <groups>
+        <exclude>
+            <group>pgsql</group>
+        </exclude>
+    </groups>
     <php>
         <env name="APP_KEY" value="base64:2fl+Ktvkfl+Fuz4Qp/A75G2RTiWVA/ZoKZvp6fiiM10="/>
         <env name="DB_CONNECTION" value="testing"/>

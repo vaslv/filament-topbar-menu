@@ -4,6 +4,7 @@ namespace Vaslv\FilamentTopbarMenu\Tests;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\Group;
 use Vaslv\FilamentTopbarMenu\Models\TopbarMenuItem;
 
 class CreateTableCommandTest extends TestCase
@@ -50,6 +51,7 @@ class CreateTableCommandTest extends TestCase
         $this->assertSame(['Existing'], TopbarMenuItem::query()->pluck('label')->all());
     }
 
+    #[Group('sqlite-fixture')]
     public function test_copies_the_menu_from_the_default_connection_when_switching(): void
     {
         $this->requiresTheDefaultSqliteConnection();

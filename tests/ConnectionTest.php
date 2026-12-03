@@ -6,6 +6,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\Group;
 use Vaslv\FilamentTopbarMenu\Models\TopbarMenuItem;
 use Vaslv\FilamentTopbarMenu\Support\MenuTransfer;
 
@@ -15,6 +16,7 @@ use Vaslv\FilamentTopbarMenu\Support\MenuTransfer;
  * a second in-memory connection (`menu_db`) while the app default stays
  * `testing`, and assert the menu table and every read/write land on `menu_db`.
  */
+#[Group('sqlite-fixture')]
 class ConnectionTest extends TestCase
 {
     protected function setUp(): void

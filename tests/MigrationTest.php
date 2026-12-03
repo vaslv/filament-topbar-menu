@@ -146,4 +146,27 @@ class MigrationTest extends TestCase
 
         $this->assertFalse(Schema::hasTable('filament_topbar_menu_items'));
     }
+
+    public function test_the_timestamptz_conversion_leaves_an_up_to_date_table_unchanged(): void
+    {
+        // Every driver: on PostgreSQL the table is already timestamptz, MySQL
+        // and SQLite have nothing to convert. The PostgreSQL conversion itself
+        // is covered by TimestampTzTest.
+        $before = Schema::getColumnType('filament_topbar_menu_items', 'created_at');
+
+        $this->assertSame([], (new MenuTableSchema)->convertTimestampsToTz('Europe/Moscow'));
+        (include __DIR__.'/../database/migrations/convert_filament_topbar_menu_items_timestamps_to_timestamptz.php')->up();
+
+        $this->assertSame($before, Schema::getColumnType('filament_topbar_menu_items', 'created_at'));
+    }
+
+    public function test_the_timestamptz_conversion_is_a_no_op_without_a_table(): void
+    {
+        Schema::drop('filament_topbar_menu_items');
+
+        $this->assertSame([], (new MenuTableSchema)->convertTimestampsToTz('Europe/Moscow'));
+        (include __DIR__.'/../database/migrations/convert_filament_topbar_menu_items_timestamps_to_timestamptz.php')->up();
+
+        $this->assertFalse(Schema::hasTable('filament_topbar_menu_items'));
+    }
 }

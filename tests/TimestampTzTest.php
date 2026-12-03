@@ -6,16 +6,17 @@ namespace Vaslv\FilamentTopbarMenu\Tests;
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\Group;
 use Vaslv\FilamentTopbarMenu\Models\TopbarMenuItem;
 use Vaslv\FilamentTopbarMenu\Support\MenuTableSchema;
 
 /**
  * `created_at` / `updated_at` as `timestamptz` on PostgreSQL, and the upgrade
  * of tables created naive by earlier versions. The subject is PostgreSQL's
- * type system, so most of these only run on the pgsql leg of the matrix.
+ * type system, so the class is the `pgsql` group, run by the PostgreSQL leg.
  */
+#[Group('pgsql')]
 class TimestampTzTest extends TestCase
 {
     private const TABLE = 'filament_topbar_menu_items';
@@ -26,6 +27,7 @@ class TimestampTzTest extends TestCase
     {
         parent::setUp();
 
+        $this->requiresPostgres();
         $this->phpTimezone = date_default_timezone_get();
     }
 
@@ -39,8 +41,6 @@ class TimestampTzTest extends TestCase
 
     public function test_a_fresh_install_creates_timestamptz_columns(): void
     {
-        $this->requiresPostgres();
-
         $this->assertSame([
             'created_at' => 'timestamp(0) with time zone',
             'updated_at' => 'timestamp(0) with time zone',
@@ -49,7 +49,6 @@ class TimestampTzTest extends TestCase
 
     public function test_a_naive_table_written_in_moscow_keeps_its_moments(): void
     {
-        $this->requiresPostgres();
         $this->makeNaive(self::TABLE);
         $this->useAppTimezone('Europe/Moscow');
 
@@ -78,7 +77,6 @@ class TimestampTzTest extends TestCase
 
     public function test_the_stored_timezone_option_wins_over_app_timezone(): void
     {
-        $this->requiresPostgres();
         $this->makeNaive(self::TABLE);
         $this->insertNaive(self::TABLE, '2026-03-01 12:00:00');
 
@@ -97,8 +95,6 @@ class TimestampTzTest extends TestCase
 
     public function test_the_session_time_zone_does_not_change_the_result(): void
     {
-        $this->requiresPostgres();
-
         foreach (['Europe/Moscow', 'UTC'] as $storedTimezone) {
             $this->makeNaive(self::TABLE);
             DB::table(self::TABLE)->delete();
@@ -120,7 +116,6 @@ class TimestampTzTest extends TestCase
 
     public function test_writes_after_the_conversion_do_not_depend_on_the_session_time_zone(): void
     {
-        $this->requiresPostgres();
         $this->useAppTimezone('Europe/Moscow');
 
         // The session zone of a connection with no `timezone` config is the
@@ -140,8 +135,6 @@ class TimestampTzTest extends TestCase
 
     public function test_an_already_timestamptz_table_is_left_alone(): void
     {
-        $this->requiresPostgres();
-
         // A table an application converted itself, at a different precision
         // than the package creates: neither type nor values may change.
         DB::statement('ALTER TABLE '.self::TABLE.' ALTER COLUMN created_at TYPE timestamptz, ALTER COLUMN updated_at TYPE timestamptz');
@@ -160,7 +153,6 @@ class TimestampTzTest extends TestCase
 
     public function test_only_the_naive_column_is_converted(): void
     {
-        $this->requiresPostgres();
         DB::statement('ALTER TABLE '.self::TABLE.' ALTER COLUMN updated_at TYPE timestamp(0) without time zone');
 
         $this->assertSame(['updated_at'], (new MenuTableSchema)->convertTimestampsToTz('UTC'));
@@ -172,7 +164,6 @@ class TimestampTzTest extends TestCase
 
     public function test_rollback_restores_the_naive_wall_time(): void
     {
-        $this->requiresPostgres();
         $this->makeNaive(self::TABLE);
         $this->insertNaive(self::TABLE, '2026-03-01 12:00:00');
         config()->set('filament-topbar-menu.stored_timezone', 'Europe/Moscow');
@@ -190,7 +181,6 @@ class TimestampTzTest extends TestCase
 
     public function test_rollback_spares_a_shared_menu(): void
     {
-        $this->requiresPostgres();
         config()->set('filament-topbar-menu.connection', config('database.default'));
 
         $this->conversionMigration()->down();
@@ -200,8 +190,6 @@ class TimestampTzTest extends TestCase
 
     public function test_a_dedicated_connection_is_converted_by_the_migration_and_the_command(): void
     {
-        $this->requiresPostgres();
-
         // A second connection to the same server stands in for the shared menu
         // database. Its table is separate from the default one: the default
         // connection holds RefreshDatabase's transaction, and a lock taken
@@ -250,7 +238,6 @@ class TimestampTzTest extends TestCase
 
     public function test_an_unknown_zone_is_refused_before_anything_changes(): void
     {
-        $this->requiresPostgres();
         $this->makeNaive(self::TABLE);
 
         try {
@@ -261,37 +248,6 @@ class TimestampTzTest extends TestCase
         }
 
         $this->assertSame('timestamp(0) without time zone', $this->formattedTypes(self::TABLE)['created_at']);
-    }
-
-    public function test_the_conversion_is_a_no_op_without_postgres(): void
-    {
-        if (DB::getDriverName() === 'pgsql') {
-            $this->markTestSkipped('Covers the drivers without a zoned type.');
-        }
-
-        $before = Schema::getColumnType(self::TABLE, 'created_at');
-
-        $this->assertSame([], (new MenuTableSchema)->convertTimestampsToTz('Europe/Moscow'));
-        $this->runConversionMigration();
-
-        $this->assertSame($before, Schema::getColumnType(self::TABLE, 'created_at'));
-    }
-
-    public function test_the_conversion_is_a_no_op_without_a_table(): void
-    {
-        Schema::drop(self::TABLE);
-
-        $this->assertSame([], (new MenuTableSchema)->convertTimestampsToTz('Europe/Moscow'));
-        $this->runConversionMigration();
-
-        $this->assertFalse(Schema::hasTable(self::TABLE));
-    }
-
-    private function requiresPostgres(): void
-    {
-        if (DB::getDriverName() !== 'pgsql') {
-            $this->markTestSkipped('timestamptz is a PostgreSQL type; run with TOPBAR_TEST_DB=pgsql.');
-        }
     }
 
     private function useAppTimezone(string $timezone): void

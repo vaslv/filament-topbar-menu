@@ -5,6 +5,7 @@ namespace Vaslv\FilamentTopbarMenu\Tests;
 use Illuminate\Cache\Repository;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\Group;
 use Vaslv\FilamentTopbarMenu\Models\TopbarMenuItem;
 use Vaslv\FilamentTopbarMenu\Tests\Fixtures\ExplodingCacheStore;
 use Vaslv\FilamentTopbarMenu\TopbarMenu;
@@ -25,6 +26,7 @@ class RenderResilienceTest extends TestCase
         $this->assertCount(0, app(TopbarMenu::class)->visibleItems());
     }
 
+    #[Group('sqlite-fixture')]
     public function test_the_menu_recovers_on_the_first_request_after_the_table_appears(): void
     {
         $this->requiresTheDefaultSqliteConnection();

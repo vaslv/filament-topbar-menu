@@ -36,6 +36,14 @@ CI covers the axes that have bitten this package:
   SQLite tolerates shapes MySQL rejects. Point the suite at a server locally
   with `TOPBAR_TEST_DB=pgsql` plus the usual `DB_*` variables.
 
+Tests bound to one database are PHPUnit groups that are selected, never
+skipped: `pgsql` (needs `TOPBAR_TEST_DB=pgsql`) and `sqlite-fixture` (needs the
+in-memory SQLite default). Each fails when it runs on the wrong database.
+`phpunit.xml` excludes `pgsql` for a local run; elsewhere pass the leg's list,
+one `--exclude-group` per group (PHPUnit 12 reads no comma lists):
+`vendor/bin/phpunit --exclude-group sqlite-fixture` on PostgreSQL, plus
+`--exclude-group pgsql` on MySQL.
+
 A local run covers the first line of that list only, so read CI before tagging
 rather than treating a green local run as the answer.
 
