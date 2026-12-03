@@ -55,7 +55,7 @@ class TopbarMenu
         $model = new TopbarMenuItem;
 
         return implode(':', [
-            config('filament-topbar-menu.cache_key', 'filament-topbar-menu.items'),
+            config()->string('filament-topbar-menu.cache_key', 'filament-topbar-menu.items'),
             $model->getConnectionName() ?? 'default',
             $model->getTable(),
         ]);
@@ -113,7 +113,7 @@ class TopbarMenu
                 // letting the render path choke on an unusable payload.
                 $cached = $this->snapshot();
 
-                Cache::put($this->cacheKey(), $cached, config('filament-topbar-menu.cache_ttl', 3600));
+                Cache::put($this->cacheKey(), $cached, $this->cacheTtl());
             }
 
             return $this->resolved = $this->hydrate($cached);
@@ -159,6 +159,17 @@ class TopbarMenu
         return $this->items()
             ->filter(fn (TopbarMenuItem $item): bool => $item->isVisibleTo($user))
             ->values();
+    }
+
+    /**
+     * The cache lifetime in seconds. Numeric strings (an env value) are
+     * accepted, as the cache store itself would.
+     */
+    protected function cacheTtl(): int
+    {
+        $ttl = config('filament-topbar-menu.cache_ttl', 3600);
+
+        return is_numeric($ttl) ? (int) $ttl : 3600;
     }
 
     /**
@@ -259,7 +270,7 @@ class TopbarMenu
     {
         return Cache::remember(
             $this->cacheKey(),
-            config('filament-topbar-menu.cache_ttl', 3600),
+            $this->cacheTtl(),
             fn (): array => $this->snapshot(),
         );
     }
@@ -273,15 +284,13 @@ class TopbarMenu
      */
     protected function snapshot(): array
     {
-        return $this->query()
+        return array_values($this->query()
             ->map(fn (TopbarMenuItem $item): array => [
                 'attributes' => $item->getAttributes(),
-                'children' => $item->activeChildren
+                'children' => array_values($item->activeChildren
                     ->map(fn (TopbarMenuItem $child): array => ['attributes' => $child->getAttributes()])
-                    ->values()
-                    ->all(),
+                    ->all()),
             ])
-            ->values()
-            ->all();
+            ->all());
     }
 }

@@ -21,7 +21,7 @@ return new class extends Migration
         // connection may be a menu shared by several apps, each recording this
         // migration in its own migrations table, so a routine rollback in one
         // of them must not change column types the others rely on.
-        if (config('filament-topbar-menu.connection') !== null) {
+        if ((new MenuTableSchema)->connection() !== null) {
             return;
         }
 
@@ -33,7 +33,7 @@ return new class extends Migration
      */
     public function getConnection(): ?string
     {
-        return config('filament-topbar-menu.connection');
+        return (new MenuTableSchema)->connection();
     }
 
     public function up(): void

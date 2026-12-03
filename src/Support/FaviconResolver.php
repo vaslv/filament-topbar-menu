@@ -649,11 +649,6 @@ class FaviconResolver
         return $normalized;
     }
 
-    /**
-     * @param  string|null  $finalUrl  Set to the URL that actually answered, so
-     *                                 relative hrefs in the body can be resolved
-     *                                 against it instead of the requested URL.
-     */
     protected function request(string $url, ?string &$finalUrl = null): ?Response
     {
         $finalUrl = $url;
@@ -672,7 +667,7 @@ class FaviconResolver
                     return null;
                 }
 
-                $response = Http::timeout((int) config('filament-topbar-menu.favicon_request_timeout', 5))
+                $response = Http::timeout($this->requestTimeout())
                     ->withHeaders(['User-Agent' => 'FilamentTopbarMenu/1.0 (favicon resolver)'])
                     // Follow redirects manually (allow_redirects off) so every hop
                     // is re-checked against the SSRF block above; stream so the
@@ -704,6 +699,22 @@ class FaviconResolver
         } catch (Throwable) {
             return null;
         }
+    }
+
+    /**
+     * @param  string|null  $finalUrl  Set to the URL that actually answered, so
+     *                                 relative hrefs in the body can be resolved
+     *                                 against it instead of the requested URL.
+     */
+    /**
+     * The per-request timeout in seconds. Numeric strings (an env value) are
+     * accepted the way the earlier `(int)` cast accepted them.
+     */
+    protected function requestTimeout(): int
+    {
+        $timeout = config('filament-topbar-menu.favicon_request_timeout', 5);
+
+        return is_numeric($timeout) ? (int) $timeout : 5;
     }
 
     /**
@@ -739,7 +750,7 @@ class FaviconResolver
 
         $response = $this->request($pageUrl, $finalUrl);
 
-        if ($response === null || ! $response->successful()) {
+        if ($response === null || $finalUrl === null || ! $response->successful()) {
             return null;
         }
 

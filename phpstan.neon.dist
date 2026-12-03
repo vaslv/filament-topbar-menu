@@ -2,12 +2,18 @@ includes:
     - vendor/larastan/larastan/extension.neon
 
 parameters:
-    level: 6
+    level: max
 
     paths:
         - src
         - database
 
-    # The package ships without a full Laravel app; Larastan provides the
-    # framework stubs it needs to analyse the source in isolation.
+    # Model property types come from the migrations and casts(), not from
+    # hand-written @property docblocks.
+    parseModelCastsMethod: true
+
+    # The menu table is built in MenuTableSchema rather than in a migration
+    # body, so Larastan reads its columns from this dump instead.
+    squashedMigrationsPath:
+        - database/schema
     checkModelProperties: true

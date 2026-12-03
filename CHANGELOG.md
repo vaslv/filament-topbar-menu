@@ -61,6 +61,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   extension. The `function_exists()` fallbacks that could never run are gone,
   with the test of that branch (which only ever skipped) and the CI leg
   without `ext-intl`.
+- **An import whose `url` or `favicon_url` is not a string** (a number, an
+  object) is refused with the usual validation message naming the field,
+  instead of reaching the URL check with a value it was never typed for.
 
 ## [1.12.0]
 

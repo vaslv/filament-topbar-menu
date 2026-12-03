@@ -132,7 +132,6 @@ class MenuTransfer
             ));
         }
 
-        /** @var array<int, mixed> $items */
         $items = array_values($payload['items']);
 
         $this->validateItems($items, 'items', 1);
@@ -169,8 +168,12 @@ class MenuTransfer
     {
         $created = 0;
 
-        /** @var array<string, mixed> $item */
         foreach ($items as $item) {
+            // validateItems() has already refused anything but an object.
+            if (! is_array($item)) {
+                continue;
+            }
+
             $record = TopbarMenuItem::query()->create([
                 'parent_id' => $parentId,
                 'label' => $item['label'],
@@ -187,7 +190,8 @@ class MenuTransfer
                 'visibility' => $item['visibility'] ?? null,
             ]);
 
-            $created += 1 + $this->createItems(array_values($item['children'] ?? []), $record->id);
+            $children = $item['children'] ?? [];
+            $created += 1 + $this->createItems(is_array($children) ? array_values($children) : [], $record->id);
         }
 
         return $created;
@@ -297,14 +301,18 @@ class MenuTransfer
             // matters here; "absolute http(s) only" was a shape, not a
             // safeguard, and it is what made the package's own seeded menu
             // (`/telescope`, `/horizon`) impossible to export and re-import.
-            if (filled($item['url'] ?? null) && ! TopbarMenuItem::isRenderableUrl($item['url'])) {
+            $url = $item['url'] ?? null;
+
+            if (filled($url) && (! is_string($url) || ! TopbarMenuItem::isRenderableUrl($url))) {
                 throw new InvalidArgumentException(
                     "[{$itemPath}.url] must be a relative link, or use one of these schemes: "
                     .implode(', ', TopbarMenuItem::LINK_SCHEMES).'.',
                 );
             }
 
-            if (filled($item['favicon_url'] ?? null) && ! TopbarMenuItem::isStorableFaviconUrl($item['favicon_url'])) {
+            $faviconUrl = $item['favicon_url'] ?? null;
+
+            if (filled($faviconUrl) && (! is_string($faviconUrl) || ! TopbarMenuItem::isStorableFaviconUrl($faviconUrl))) {
                 throw new InvalidArgumentException("[{$itemPath}.favicon_url] must be a http(s) URL without quotes, angle brackets or whitespace.");
             }
 

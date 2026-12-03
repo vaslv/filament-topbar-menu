@@ -84,7 +84,9 @@ class MenuTableSchema
      */
     public function connection(): ?string
     {
-        return config('filament-topbar-menu.connection');
+        $connection = config('filament-topbar-menu.connection');
+
+        return is_string($connection) && $connection !== '' ? $connection : null;
     }
 
     /**
@@ -227,7 +229,7 @@ class MenuTableSchema
 
     public function table(): string
     {
-        return config('filament-topbar-menu.table_name', 'filament_topbar_menu_items');
+        return config()->string('filament-topbar-menu.table_name', 'filament_topbar_menu_items');
     }
 
     /**
@@ -351,7 +353,13 @@ class MenuTableSchema
         $types = [];
 
         foreach ($rows as $row) {
-            $types[$row->column_name] = $row->data_type;
+            $values = (array) $row;
+            $column = $values['column_name'] ?? null;
+            $type = $values['data_type'] ?? null;
+
+            if (is_string($column) && is_string($type)) {
+                $types[$column] = $type;
+            }
         }
 
         return $types;

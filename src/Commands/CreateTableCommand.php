@@ -41,7 +41,7 @@ class CreateTableCommand extends Command
                 : 'filament-topbar-menu::filament-topbar-menu.command.table_exists',
             [
                 'table' => $schema->table(),
-                'connection' => $dedicated ?? config('database.default'),
+                'connection' => $dedicated ?? config()->string('database.default'),
             ],
         ));
 
@@ -59,7 +59,8 @@ class CreateTableCommand extends Command
 
         // The same applies to the PostgreSQL timestamptz conversion: an
         // existing table on a dedicated connection never sees the migration.
-        $storedTimezone = $this->option('stored-timezone') ?: $schema->storedTimezone();
+        $option = $this->option('stored-timezone');
+        $storedTimezone = is_string($option) && $option !== '' ? $option : $schema->storedTimezone();
 
         try {
             $converted = $schema->convertTimestampsToTz($storedTimezone);

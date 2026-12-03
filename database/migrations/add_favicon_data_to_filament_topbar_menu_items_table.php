@@ -24,11 +24,11 @@ return new class extends Migration
         // connection may be a menu shared by several apps, each recording this
         // migration in its own migrations table, so a routine rollback in one
         // of them must not drop a column the others still write to.
-        if (config('filament-topbar-menu.connection') !== null) {
+        if ((new MenuTableSchema)->connection() !== null) {
             return;
         }
 
-        $table = config('filament-topbar-menu.table_name', 'filament_topbar_menu_items');
+        $table = (new MenuTableSchema)->table();
         $schema = Schema::connection($this->getConnection());
 
         if (! $schema->hasTable($table) || ! $schema->hasColumn($table, 'favicon_data')) {
@@ -45,7 +45,7 @@ return new class extends Migration
      */
     public function getConnection(): ?string
     {
-        return config('filament-topbar-menu.connection');
+        return (new MenuTableSchema)->connection();
     }
 
     public function up(): void

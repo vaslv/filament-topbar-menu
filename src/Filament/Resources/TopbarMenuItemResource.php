@@ -71,7 +71,7 @@ class TopbarMenuItemResource extends Resource
                             ->options(
                                 fn (?TopbarMenuItem $record): array => TopbarMenuItem::query()
                                     ->root()
-                                    ->when($record, fn ($query) => $query->whereKeyNot($record->getKey()))
+                                    ->when($record !== null, fn (Builder $query) => $query->whereKeyNot($record?->getKey()))
                                     ->ordered()
                                     ->pluck('label', 'id')
                                     ->all(),
@@ -186,7 +186,7 @@ class TopbarMenuItemResource extends Resource
                                     ->action(function (Get $get, Set $set): void {
                                         $url = $get('url');
 
-                                        if (blank($url)) {
+                                        if (! is_string($url) || blank($url)) {
                                             Notification::make()
                                                 ->title(static::trans('notifications.enter_url_first'))
                                                 ->warning()
@@ -318,7 +318,7 @@ class TopbarMenuItemResource extends Resource
                                     ->action(function (Get $get, Set $set): void {
                                         $url = $get('url');
 
-                                        if (blank($url)) {
+                                        if (! is_string($url) || blank($url)) {
                                             Notification::make()
                                                 ->title(static::trans('notifications.enter_url_first'))
                                                 ->warning()
@@ -953,7 +953,7 @@ class TopbarMenuItemResource extends Resource
     /**
      * Short helper for the package's translation namespace.
      *
-     * @param  array<string, mixed>  $replace
+     * @param  array<string, bool|float|int|string|null>  $replace
      */
     protected static function trans(string $key, array $replace = []): string
     {

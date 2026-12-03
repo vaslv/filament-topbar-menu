@@ -187,7 +187,8 @@ class ListTopbarMenuItems extends ListRecords
                 /** @var TemporaryUploadedFile $file */
                 $file = $data['file'];
 
-                $payload = json_decode($file->get(), true);
+                $contents = $file->get();
+                $payload = is_string($contents) ? json_decode($contents, true) : null;
 
                 // Belt-and-suspenders: the replace toggle is hidden without the
                 // delete policy, but never trust the form state — re-check.
@@ -196,7 +197,7 @@ class ListTopbarMenuItems extends ListRecords
 
                 try {
                     $count = app(MenuTransfer::class)->import(
-                        is_array($payload) ? $payload : [],
+                        is_array($payload) ? array_filter($payload, is_string(...), ARRAY_FILTER_USE_KEY) : [],
                         $replace,
                     );
                 } catch (InvalidArgumentException $exception) {
@@ -295,7 +296,7 @@ class ListTopbarMenuItems extends ListRecords
     }
 
     /**
-     * @param  array<string, mixed>  $replace
+     * @param  array<string, bool|float|int|string|null>  $replace
      */
     protected function trans(string $key, array $replace = []): string
     {

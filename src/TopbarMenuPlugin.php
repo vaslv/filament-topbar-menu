@@ -7,7 +7,9 @@ namespace Vaslv\FilamentTopbarMenu;
 use Filament\Contracts\Plugin;
 use Filament\Panel;
 use Filament\View\PanelsRenderHook;
+use Illuminate\Contracts\View\Factory as ViewFactory;
 use Illuminate\Contracts\View\View;
+use LogicException;
 use UnitEnum;
 use Vaslv\FilamentTopbarMenu\Filament\Resources\TopbarMenuItemResource;
 
@@ -34,8 +36,11 @@ class TopbarMenuPlugin implements Plugin
 
     public static function get(): static
     {
-        /** @var static $plugin */
-        $plugin = filament(app(static::class)->getId());
+        $plugin = filament(static::make()->getId());
+
+        if (! $plugin instanceof static) {
+            throw new LogicException('The '.static::class.' plugin is not registered on the current panel.');
+        }
 
         return $plugin;
     }
@@ -57,7 +62,13 @@ class TopbarMenuPlugin implements Plugin
 
     public static function make(): static
     {
-        return app(static::class);
+        $plugin = app(static::class);
+
+        if (! $plugin instanceof static) {
+            throw new LogicException('The container resolved '.get_debug_type($plugin).' for '.static::class.'.');
+        }
+
+        return $plugin;
     }
 
     /**
@@ -187,13 +198,15 @@ class TopbarMenuPlugin implements Plugin
     }
 
     /**
-     * Render one copy of the menu tree, filtered for the current user.
+     * Render one copy of the menu tree, filtered for the current user. The
+     * factory rather than view(): Larastan types view() as taking a view it
+     * can find, and the package's namespaced views are registered at boot.
      */
     protected function renderMenu(string $view): View
     {
         $user = filament()->auth()->user();
 
-        return view($view, [
+        return app(ViewFactory::class)->make($view, [
             'items' => app(TopbarMenu::class)->visibleItems($user),
             'user' => $user,
         ]);

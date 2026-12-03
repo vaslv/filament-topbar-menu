@@ -879,7 +879,7 @@ translate the values.
 composer test        # PHPUnit
 composer lint         # apply Laravel Pint code style
 composer lint:test    # check code style without changing files
-composer analyse      # PHPStan (level 6, via Larastan)
+composer analyse      # PHPStan (level max, via Larastan)
 composer check        # lint:test + analyse + test (what CI runs)
 ```
 

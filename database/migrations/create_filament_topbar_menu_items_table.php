@@ -30,12 +30,12 @@ return new class extends Migration
         // them would otherwise drop the centrally managed menu for the whole
         // fleet, so the drop only runs when the menu lives on the app's own
         // default connection. Dropping a shared menu table is a manual call.
-        if (config('filament-topbar-menu.connection') !== null) {
+        if ((new MenuTableSchema)->connection() !== null) {
             return;
         }
 
         Schema::connection($this->getConnection())
-            ->dropIfExists(config('filament-topbar-menu.table_name', 'filament_topbar_menu_items'));
+            ->dropIfExists((new MenuTableSchema)->table());
     }
 
     /**
@@ -46,7 +46,7 @@ return new class extends Migration
      */
     public function getConnection(): ?string
     {
-        return config('filament-topbar-menu.connection');
+        return (new MenuTableSchema)->connection();
     }
 
     public function up(): void

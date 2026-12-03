@@ -12,32 +12,13 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Route;
+use Vaslv\FilamentTopbarMenu\Support\MenuTableSchema;
 use Vaslv\FilamentTopbarMenu\TopbarMenu;
 
-/**
- * @property int $id
- * @property int|null $parent_id
- * @property string $label
- * @property string $type
- * @property string|null $url
- * @property string|null $route
- * @property array<string, mixed>|null $route_parameters
- * @property string $target
- * @property string|null $icon
- * @property string|null $favicon_url
- * @property string|null $favicon_data
- * @property bool $is_active
- * @property int $sort
- * @property array<string, mixed>|null $visibility
- * @property Carbon|null $created_at
- * @property Carbon|null $updated_at
- * @property-read TopbarMenuItem|null $parent
- * @property-read Collection<int, TopbarMenuItem> $children
- * @property-read Collection<int, TopbarMenuItem> $activeChildren
- */
 class TopbarMenuItem extends Model
 {
     /**
@@ -200,8 +181,8 @@ class TopbarMenuItem extends Model
      * the second helper would clobber the first one's result. Returns null when
      * the resulting array is empty.
      *
-     * @param  array<string, mixed>|null  $current
-     * @return array<string, mixed>|null
+     * @param  array<array-key, mixed>|null  $current
+     * @return array<array-key, mixed>|null
      */
     public static function applyHideOnCurrentDomain(?array $current, bool $enabled): ?array
     {
@@ -222,8 +203,8 @@ class TopbarMenuItem extends Model
      * editing an item through the form never silently drops role restrictions.
      * Returns null when the resulting array is empty.
      *
-     * @param  array<string, mixed>|null  $current
-     * @return array<string, mixed>|null
+     * @param  array<array-key, mixed>|null  $current
+     * @return array<array-key, mixed>|null
      */
     public static function applyVisibilityMode(?array $current, ?string $mode): ?array
     {
@@ -336,7 +317,7 @@ class TopbarMenuItem extends Model
         // configured value routes every menu query to a dedicated connection,
         // which lets several apps share one menu database (see the `connection`
         // config option); null falls through to the app's default connection.
-        return parent::getConnectionName() ?? config('filament-topbar-menu.connection');
+        return parent::getConnectionName() ?? (new MenuTableSchema)->connection();
     }
 
     /**
@@ -358,7 +339,7 @@ class TopbarMenuItem extends Model
 
     public function getTable(): string
     {
-        return config('filament-topbar-menu.table_name', 'filament_topbar_menu_items');
+        return (new MenuTableSchema)->table();
     }
 
     /**
@@ -596,7 +577,7 @@ class TopbarMenuItem extends Model
                 return false;
             }
 
-            return $user->hasAnyRole($roles);
+            return (bool) $user->hasAnyRole($roles);
         }
 
         return true;
@@ -853,15 +834,15 @@ class TopbarMenuItem extends Model
         );
 
         return $query
-            ->orderByRaw($rootKey('sort'))
-            ->orderByRaw($rootKey('id'))
+            ->orderBy(self::orderExpression($rootKey('sort')))
+            ->orderBy(self::orderExpression($rootKey('id')))
             // Within a group the root comes before everything under it,
-            ->orderByRaw($isBelow($own('parent_id')))
+            ->orderBy(self::orderExpression($isBelow($own('parent_id'))))
             // its second-level items follow in their own order,
-            ->orderByRaw($branchKey('sort'))
-            ->orderByRaw($branchKey('id'))
+            ->orderBy(self::orderExpression($branchKey('sort')))
+            ->orderBy(self::orderExpression($branchKey('id')))
             // and each of those comes before the rows hanging off it.
-            ->orderByRaw($isBelow($grandparentId))
+            ->orderBy(self::orderExpression($isBelow($grandparentId)))
             ->orderBy($this->qualifyColumn('sort'))
             ->orderBy($this->qualifyColumn('id'));
     }
@@ -871,7 +852,7 @@ class TopbarMenuItem extends Model
      * array. Used by the resource form's visibility Select. Keys other than
      * `auth`/`guest` (e.g. `roles`) do not map to a mode and are ignored here.
      *
-     * @param  array<string, mixed>|null  $visibility
+     * @param  array<array-key, mixed>|null  $visibility
      */
     public static function visibilityModeFromArray(?array $visibility): ?string
     {
@@ -893,7 +874,12 @@ class TopbarMenuItem extends Model
         // host. One slot is enough for the render path, which asks the same
         // group about the same user five times over.
         $request = request();
-        $key = $user === null ? 'guest' : 'user:'.((string) $user->getAuthIdentifier());
+        $identifier = $user?->getAuthIdentifier();
+        $key = match (true) {
+            $user === null => 'guest',
+            is_int($identifier), is_string($identifier) => 'user:'.$identifier,
+            default => 'user-object:'.spl_object_id($user),
+        };
 
         if ($this->visibleChildrenMemo !== null
             && $this->visibleChildrenMemo[0] === $request
@@ -1172,5 +1158,19 @@ class TopbarMenuItem extends Model
         }
 
         return null;
+    }
+
+    /**
+     * Wrap a CASE expression of scopeTreeOrdered() for orderBy(). Laravel types
+     * raw SQL as literal-string so that input cannot reach it; these strings
+     * are assembled from the grammar's own wrap() of fixed column names, which
+     * no static analyser can see as literal.
+     *
+     * @return Expression<float|int|literal-string>
+     */
+    private static function orderExpression(string $sql): Expression
+    {
+        // @phpstan-ignore argument.type (identifiers come from Grammar::wrap(), never from input)
+        return new Expression($sql);
     }
 }

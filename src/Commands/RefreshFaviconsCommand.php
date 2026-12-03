@@ -77,6 +77,11 @@ class RefreshFaviconsCommand extends Command
                     break;
                 }
 
+                // The query already keeps NULL urls out; this narrows the type.
+                if ($item->url === null) {
+                    continue;
+                }
+
                 $favicon = $embed
                     ? $resolver->resolveEmbedded($item->url)
                     : $resolver->resolve($item->url);
