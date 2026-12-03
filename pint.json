@@ -1,3 +1,38 @@
 {
-    "preset": "laravel"
+  "$schema": "https://raw.githubusercontent.com/laravel/pint/main/resources/schema.json",
+  "preset": "laravel",
+  "exclude": [
+    "deploy/platform"
+  ],
+  "rules": {
+    "single_trait_insert_per_statement": true,
+    "class_definition": {
+      "multi_line_extends_each_single_line": true,
+      "single_item_single_line": true,
+      "space_before_parenthesis": true
+    },
+    "ordered_class_elements": {
+      "order": [
+        "use_trait",
+        "constant_public",
+        "constant_protected",
+        "constant_private",
+        "property_public",
+        "property_protected",
+        "property_private",
+        "construct",
+        "method_public",
+        "method_protected",
+        "method_private",
+        "magic",
+        "destruct"
+      ],
+      "sort_algorithm": "alpha"
+    },
+    "method_argument_space": {
+      "on_multiline": "ensure_fully_multiline",
+      "keep_multiple_spaces_after_comma": false
+    },
+    "multiline_comment_opening_closing": true
+  }
 }

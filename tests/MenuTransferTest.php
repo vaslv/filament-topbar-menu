@@ -12,254 +12,6 @@ use Vaslv\FilamentTopbarMenu\TopbarMenu;
 
 class MenuTransferTest extends TestCase
 {
-    protected function transfer(): MenuTransfer
-    {
-        return $this->app->make(MenuTransfer::class);
-    }
-
-    protected function seedMenu(): void
-    {
-        $group = TopbarMenuItem::create([
-            'label' => 'Docs',
-            'type' => TopbarMenuItem::TYPE_URL,
-            'url' => 'https://docs.example.com',
-            'icon' => 'heroicon-o-book-open',
-            'sort' => 1,
-        ]);
-
-        TopbarMenuItem::create([
-            'parent_id' => $group->id,
-            'label' => 'Admin guide',
-            'type' => TopbarMenuItem::TYPE_ROUTE,
-            'route' => 'admin.guide',
-            'route_parameters' => ['section' => 'intro'],
-            'target' => TopbarMenuItem::TARGET_BLANK,
-            'sort' => 5,
-            'visibility' => ['auth' => true, 'roles' => ['admin']],
-        ]);
-
-        TopbarMenuItem::create([
-            'label' => 'Blog',
-            'url' => 'https://blog.example.com',
-            'favicon_url' => 'https://blog.example.com/favicon.ico',
-            'is_active' => false,
-            'sort' => 2,
-        ]);
-    }
-
-    public function test_export_produces_a_nested_ordered_payload_without_ids(): void
-    {
-        $this->seedMenu();
-
-        $payload = $this->transfer()->export();
-
-        $this->assertSame(MenuTransfer::PLUGIN, $payload['plugin']);
-        $this->assertSame(MenuTransfer::FORMAT, $payload['format']);
-        $this->assertCount(2, $payload['items']);
-
-        [$docs, $blog] = $payload['items'];
-
-        $this->assertSame('Docs', $docs['label']);
-        $this->assertSame('Blog', $blog['label']);
-        $this->assertArrayNotHasKey('id', $docs);
-        $this->assertArrayNotHasKey('parent_id', $docs);
-        $this->assertArrayNotHasKey('children', $blog);
-
-        $this->assertCount(1, $docs['children']);
-        $child = $docs['children'][0];
-
-        $this->assertSame('Admin guide', $child['label']);
-        $this->assertSame(TopbarMenuItem::TYPE_ROUTE, $child['type']);
-        $this->assertSame(['section' => 'intro'], $child['route_parameters']);
-        $this->assertSame(['auth' => true, 'roles' => ['admin']], $child['visibility']);
-        $this->assertSame(TopbarMenuItem::TARGET_BLANK, $child['target']);
-    }
-
-    public function test_a_round_trip_recreates_the_menu(): void
-    {
-        $this->seedMenu();
-
-        $payload = $this->transfer()->export();
-
-        TopbarMenuItem::query()->delete();
-
-        $created = $this->transfer()->import($payload);
-
-        $this->assertSame(3, $created);
-        $this->assertSame(3, TopbarMenuItem::count());
-
-        $docs = TopbarMenuItem::query()->where('label', 'Docs')->firstOrFail();
-        $child = TopbarMenuItem::query()->where('label', 'Admin guide')->firstOrFail();
-        $blog = TopbarMenuItem::query()->where('label', 'Blog')->firstOrFail();
-
-        $this->assertSame($docs->id, $child->parent_id);
-        $this->assertNull($docs->parent_id);
-        $this->assertSame(['section' => 'intro'], $child->route_parameters);
-        $this->assertSame(['auth' => true, 'roles' => ['admin']], $child->visibility);
-        $this->assertSame(TopbarMenuItem::TARGET_BLANK, $child->target);
-        $this->assertFalse($blog->is_active);
-        $this->assertSame('https://blog.example.com/favicon.ico', $blog->favicon_url);
-    }
-
-    public function test_import_appends_to_the_existing_menu_by_default(): void
-    {
-        TopbarMenuItem::create(['label' => 'Existing', 'url' => 'https://example.com']);
-
-        $created = $this->transfer()->import([
-            'plugin' => MenuTransfer::PLUGIN,
-            'format' => MenuTransfer::FORMAT,
-            'items' => [
-                ['label' => 'Imported', 'url' => 'https://imported.example.com'],
-            ],
-        ]);
-
-        $this->assertSame(1, $created);
-        $this->assertSame(2, TopbarMenuItem::count());
-    }
-
-    public function test_a_replace_import_deletes_the_existing_menu_first(): void
-    {
-        $this->seedMenu();
-
-        $created = $this->transfer()->import([
-            'plugin' => MenuTransfer::PLUGIN,
-            'format' => MenuTransfer::FORMAT,
-            'items' => [
-                ['label' => 'Only item', 'url' => 'https://only.example.com'],
-            ],
-        ], replace: true);
-
-        $this->assertSame(1, $created);
-        $this->assertSame(['Only item'], TopbarMenuItem::query()->pluck('label')->all());
-    }
-
-    public function test_a_replace_import_of_zero_items_flushes_the_menu_cache(): void
-    {
-        $this->seedMenu();
-
-        $menu = $this->app->make(TopbarMenu::class);
-        $menu->items();
-
-        $this->assertTrue(Cache::has($menu->cacheKey()));
-
-        $this->transfer()->import([
-            'plugin' => MenuTransfer::PLUGIN,
-            'format' => MenuTransfer::FORMAT,
-            'items' => [],
-        ], replace: true);
-
-        $this->assertFalse(Cache::has($menu->cacheKey()));
-        $this->assertSame(0, TopbarMenuItem::count());
-    }
-
-    public function test_import_rejects_a_foreign_payload(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('not a filament-topbar-menu export');
-
-        $this->transfer()->import(['some' => 'json']);
-    }
-
-    public function test_import_rejects_an_unsupported_format_version(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Unsupported export format [99]');
-
-        $this->transfer()->import([
-            'plugin' => MenuTransfer::PLUGIN,
-            'format' => 99,
-            'items' => [],
-        ]);
-    }
-
-    public function test_import_reports_the_path_of_the_first_invalid_value(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('[items.0.children.1.type]');
-
-        $this->transfer()->import([
-            'plugin' => MenuTransfer::PLUGIN,
-            'format' => MenuTransfer::FORMAT,
-            'items' => [
-                [
-                    'label' => 'Group',
-                    'children' => [
-                        ['label' => 'Fine', 'url' => 'https://example.com'],
-                        ['label' => 'Broken', 'type' => 'teleport'],
-                    ],
-                ],
-            ],
-        ]);
-    }
-
-    public function test_an_invalid_file_never_touches_the_existing_menu_even_when_replacing(): void
-    {
-        $this->seedMenu();
-
-        try {
-            $this->transfer()->import([
-                'plugin' => MenuTransfer::PLUGIN,
-                'format' => MenuTransfer::FORMAT,
-                'items' => [
-                    ['label' => 'Fine', 'url' => 'https://example.com'],
-                    ['label' => str_repeat('x', 256)],
-                ],
-            ], replace: true);
-
-            $this->fail('An InvalidArgumentException should have been thrown.');
-        } catch (InvalidArgumentException) {
-            // Expected: validation runs before anything is deleted or created.
-        }
-
-        $this->assertSame(3, TopbarMenuItem::count());
-    }
-
-    public function test_import_ignores_unknown_item_keys_and_never_reuses_exported_ids(): void
-    {
-        $existing = TopbarMenuItem::create(['label' => 'Existing', 'url' => 'https://example.com']);
-
-        $this->transfer()->import([
-            'plugin' => MenuTransfer::PLUGIN,
-            'format' => MenuTransfer::FORMAT,
-            'items' => [
-                [
-                    'label' => 'Imported',
-                    'url' => 'https://imported.example.com',
-                    'id' => $existing->id,
-                    'parent_id' => $existing->id,
-                    'some_future_field' => ['nested' => true],
-                ],
-            ],
-        ]);
-
-        $imported = TopbarMenuItem::query()->where('label', 'Imported')->firstOrFail();
-
-        $this->assertNotSame($existing->id, $imported->id);
-        $this->assertNull($imported->parent_id);
-    }
-
-    /**
-     * @return array<string, array{0: string}>
-     */
-    public static function unsafeUrlProvider(): array
-    {
-        return [
-            'javascript scheme' => ['javascript:alert(document.cookie)'],
-            'javascript, mixed case' => ['JaVaScRiPt:alert(1)'],
-            // A browser strips tab and newline before it reads the scheme, so
-            // this navigates as `javascript:` while parse_url() sees a path.
-            'javascript, split by a newline' => ["java\nscript:alert(1)"],
-            'data scheme' => ['data:text/html,<script>alert(1)</script>'],
-            'vbscript scheme' => ['vbscript:msgbox(1)'],
-            'file scheme' => ['file:///etc/passwd'],
-            // Scheme without a host: parses as scheme+path, browsers read the
-            // href differently than PHP, and the hide_on_current_domain flag
-            // could never match it.
-            'scheme-only, no host' => ['http:foo'],
-            'scheme with empty host' => ['http://'],
-        ];
-    }
-
     /**
      * Links that are not http(s) and are imported anyway, because the render
      * path renders them.
@@ -301,6 +53,67 @@ class MenuTransferTest extends TestCase
         $this->assertEquals($before, $this->transfer()->export());
     }
 
+    public function test_a_replace_import_deletes_the_existing_menu_first(): void
+    {
+        $this->seedMenu();
+
+        $created = $this->transfer()->import([
+            'plugin' => MenuTransfer::PLUGIN,
+            'format' => MenuTransfer::FORMAT,
+            'items' => [
+                ['label' => 'Only item', 'url' => 'https://only.example.com'],
+            ],
+        ], replace: true);
+
+        $this->assertSame(1, $created);
+        $this->assertSame(['Only item'], TopbarMenuItem::query()->pluck('label')->all());
+    }
+
+    public function test_a_replace_import_of_zero_items_flushes_the_menu_cache(): void
+    {
+        $this->seedMenu();
+
+        $menu = $this->app->make(TopbarMenu::class);
+        $menu->items();
+
+        $this->assertTrue(Cache::has($menu->cacheKey()));
+
+        $this->transfer()->import([
+            'plugin' => MenuTransfer::PLUGIN,
+            'format' => MenuTransfer::FORMAT,
+            'items' => [],
+        ], replace: true);
+
+        $this->assertFalse(Cache::has($menu->cacheKey()));
+        $this->assertSame(0, TopbarMenuItem::count());
+    }
+
+    public function test_a_round_trip_recreates_the_menu(): void
+    {
+        $this->seedMenu();
+
+        $payload = $this->transfer()->export();
+
+        TopbarMenuItem::query()->delete();
+
+        $created = $this->transfer()->import($payload);
+
+        $this->assertSame(3, $created);
+        $this->assertSame(3, TopbarMenuItem::count());
+
+        $docs = TopbarMenuItem::query()->where('label', 'Docs')->firstOrFail();
+        $child = TopbarMenuItem::query()->where('label', 'Admin guide')->firstOrFail();
+        $blog = TopbarMenuItem::query()->where('label', 'Blog')->firstOrFail();
+
+        $this->assertSame($docs->id, $child->parent_id);
+        $this->assertNull($docs->parent_id);
+        $this->assertSame(['section' => 'intro'], $child->route_parameters);
+        $this->assertSame(['auth' => true, 'roles' => ['admin']], $child->visibility);
+        $this->assertSame(TopbarMenuItem::TARGET_BLANK, $child->target);
+        $this->assertFalse($blog->is_active);
+        $this->assertSame('https://blog.example.com/favicon.ico', $blog->favicon_url);
+    }
+
     public function test_a_third_level_survives_the_round_trip(): void
     {
         // A third level is reachable through the form — give a group that
@@ -323,88 +136,26 @@ class MenuTransferTest extends TestCase
         $this->assertSame('Root', $leaf->parent?->parent?->label);
     }
 
-    public function test_import_still_refuses_a_tree_nested_past_the_structural_bound(): void
+    public function test_an_append_import_flushes_the_menu_cache(): void
     {
-        // The bound is a recursion guard, not the rendering depth — but it is
-        // still a bound.
-        $item = ['label' => 'Deep', 'url' => 'https://example.com'];
+        TopbarMenuItem::create(['label' => 'Existing', 'url' => 'https://example.com']);
 
-        for ($level = 0; $level < 12; $level++) {
-            $item = ['label' => "Level {$level}", 'url' => 'https://example.com', 'children' => [$item]];
-        }
+        $menu = $this->app->make(TopbarMenu::class);
+        $menu->items();
 
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('exceeds the maximum nesting depth');
+        $this->assertTrue(Cache::has($menu->cacheKey()));
 
-        $this->transfer()->import([
-            'plugin' => MenuTransfer::PLUGIN,
-            'format' => MenuTransfer::FORMAT,
-            'items' => [$item],
-        ]);
-    }
-
-    #[DataProvider('relativeAndNonHttpUrlProvider')]
-    public function test_import_accepts_a_link_the_render_path_renders(string $url): void
-    {
+        // Import suppresses the per-item saved event, so the post-commit flush
+        // is the only thing keeping the rendered menu in sync — assert it runs.
         $this->transfer()->import([
             'plugin' => MenuTransfer::PLUGIN,
             'format' => MenuTransfer::FORMAT,
             'items' => [
-                ['label' => 'Link', 'url' => $url],
+                ['label' => 'Imported', 'url' => 'https://imported.example.com'],
             ],
         ]);
 
-        $item = TopbarMenuItem::query()->firstOrFail();
-
-        $this->assertSame($url, $item->url);
-        $this->assertSame($url, $item->resolveUrl(), 'An imported link the menu cannot render is a silent loss.');
-    }
-
-    #[DataProvider('unsafeUrlProvider')]
-    public function test_import_rejects_a_non_http_url(string $url): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('[items.0.url]');
-
-        $this->transfer()->import([
-            'plugin' => MenuTransfer::PLUGIN,
-            'format' => MenuTransfer::FORMAT,
-            'items' => [
-                ['label' => 'Evil', 'url' => $url],
-            ],
-        ]);
-    }
-
-    public function test_import_rejects_a_favicon_url_that_could_break_out_of_the_css_sink(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('[items.0.favicon_url]');
-
-        $this->transfer()->import([
-            'plugin' => MenuTransfer::PLUGIN,
-            'format' => MenuTransfer::FORMAT,
-            'items' => [
-                [
-                    'label' => 'Icon',
-                    'url' => 'https://example.com',
-                    'favicon_url' => "https://x.test/a.png') url('javascript:alert(1)",
-                ],
-            ],
-        ]);
-    }
-
-    public function test_import_rejects_a_non_http_favicon_url(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('[items.0.favicon_url]');
-
-        $this->transfer()->import([
-            'plugin' => MenuTransfer::PLUGIN,
-            'format' => MenuTransfer::FORMAT,
-            'items' => [
-                ['label' => 'Icon', 'url' => 'https://example.com', 'favicon_url' => 'data:image/png;base64,AAAA'],
-            ],
-        ]);
+        $this->assertFalse(Cache::has($menu->cacheKey()));
     }
 
     public function test_an_embedded_favicon_survives_an_export_import_round_trip(): void
@@ -428,13 +179,153 @@ class MenuTransferTest extends TestCase
         $this->assertSame($data, TopbarMenuItem::query()->where('label', 'Embedded')->firstOrFail()->favicon_data);
     }
 
-    public function test_import_rejects_an_embedded_favicon_that_is_not_a_whitelisted_image(): void
+    public function test_an_invalid_file_never_touches_the_existing_menu_even_when_replacing(): void
+    {
+        $this->seedMenu();
+
+        try {
+            $this->transfer()->import([
+                'plugin' => MenuTransfer::PLUGIN,
+                'format' => MenuTransfer::FORMAT,
+                'items' => [
+                    ['label' => 'Fine', 'url' => 'https://example.com'],
+                    ['label' => str_repeat('x', 256)],
+                ],
+            ], replace: true);
+
+            $this->fail('An InvalidArgumentException should have been thrown.');
+        } catch (InvalidArgumentException) {
+            // Expected: validation runs before anything is deleted or created.
+        }
+
+        $this->assertSame(3, TopbarMenuItem::count());
+    }
+
+    public function test_export_produces_a_nested_ordered_payload_without_ids(): void
+    {
+        $this->seedMenu();
+
+        $payload = $this->transfer()->export();
+
+        $this->assertSame(MenuTransfer::PLUGIN, $payload['plugin']);
+        $this->assertSame(MenuTransfer::FORMAT, $payload['format']);
+        $this->assertCount(2, $payload['items']);
+
+        [$docs, $blog] = $payload['items'];
+
+        $this->assertSame('Docs', $docs['label']);
+        $this->assertSame('Blog', $blog['label']);
+        $this->assertArrayNotHasKey('id', $docs);
+        $this->assertArrayNotHasKey('parent_id', $docs);
+        $this->assertArrayNotHasKey('children', $blog);
+
+        $this->assertCount(1, $docs['children']);
+        $child = $docs['children'][0];
+
+        $this->assertSame('Admin guide', $child['label']);
+        $this->assertSame(TopbarMenuItem::TYPE_ROUTE, $child['type']);
+        $this->assertSame(['section' => 'intro'], $child['route_parameters']);
+        $this->assertSame(['auth' => true, 'roles' => ['admin']], $child['visibility']);
+        $this->assertSame(TopbarMenuItem::TARGET_BLANK, $child['target']);
+    }
+
+    public function test_import_accepts_a_255_character_multibyte_label(): void
+    {
+        $label = str_repeat('я', 255); // 255 characters, 510 bytes
+
+        $created = $this->transfer()->import([
+            'plugin' => MenuTransfer::PLUGIN,
+            'format' => MenuTransfer::FORMAT,
+            'items' => [
+                ['label' => $label, 'url' => 'https://example.com'],
+            ],
+        ]);
+
+        $this->assertSame(1, $created);
+        $this->assertSame($label, TopbarMenuItem::query()->firstOrFail()->label);
+    }
+
+    #[DataProvider('relativeAndNonHttpUrlProvider')]
+    public function test_import_accepts_a_link_the_render_path_renders(string $url): void
+    {
+        $this->transfer()->import([
+            'plugin' => MenuTransfer::PLUGIN,
+            'format' => MenuTransfer::FORMAT,
+            'items' => [
+                ['label' => 'Link', 'url' => $url],
+            ],
+        ]);
+
+        $item = TopbarMenuItem::query()->firstOrFail();
+
+        $this->assertSame($url, $item->url);
+        $this->assertSame($url, $item->resolveUrl(), 'An imported link the menu cannot render is a silent loss.');
+    }
+
+    public function test_import_appends_to_the_existing_menu_by_default(): void
+    {
+        TopbarMenuItem::create(['label' => 'Existing', 'url' => 'https://example.com']);
+
+        $created = $this->transfer()->import([
+            'plugin' => MenuTransfer::PLUGIN,
+            'format' => MenuTransfer::FORMAT,
+            'items' => [
+                ['label' => 'Imported', 'url' => 'https://imported.example.com'],
+            ],
+        ]);
+
+        $this->assertSame(1, $created);
+        $this->assertSame(2, TopbarMenuItem::count());
+    }
+
+    public function test_import_applies_the_model_defaults_to_minimal_items(): void
+    {
+        $this->transfer()->import([
+            'plugin' => MenuTransfer::PLUGIN,
+            'format' => MenuTransfer::FORMAT,
+            'items' => [
+                ['label' => 'Minimal', 'url' => 'https://example.com'],
+            ],
+        ]);
+
+        $item = TopbarMenuItem::query()->where('label', 'Minimal')->firstOrFail();
+
+        $this->assertSame(TopbarMenuItem::TYPE_URL, $item->type);
+        $this->assertSame(TopbarMenuItem::TARGET_SELF, $item->target);
+        $this->assertTrue($item->is_active);
+        $this->assertSame(0, $item->sort);
+        $this->assertNull($item->visibility);
+    }
+
+    public function test_import_ignores_unknown_item_keys_and_never_reuses_exported_ids(): void
+    {
+        $existing = TopbarMenuItem::create(['label' => 'Existing', 'url' => 'https://example.com']);
+
+        $this->transfer()->import([
+            'plugin' => MenuTransfer::PLUGIN,
+            'format' => MenuTransfer::FORMAT,
+            'items' => [
+                [
+                    'label' => 'Imported',
+                    'url' => 'https://imported.example.com',
+                    'id' => $existing->id,
+                    'parent_id' => $existing->id,
+                    'some_future_field' => ['nested' => true],
+                ],
+            ],
+        ]);
+
+        $imported = TopbarMenuItem::query()->where('label', 'Imported')->firstOrFail();
+
+        $this->assertNotSame($existing->id, $imported->id);
+        $this->assertNull($imported->parent_id);
+    }
+
+    public function test_import_rejects_a_favicon_url_that_could_break_out_of_the_css_sink(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('[items.0.favicon_data]');
+        $this->expectExceptionMessage('[items.0.favicon_url]');
 
-        // An import file is untrusted input whose values land in an <img src>
-        // on every panel page, so the type whitelist applies here too.
         $this->transfer()->import([
             'plugin' => MenuTransfer::PLUGIN,
             'format' => MenuTransfer::FORMAT,
@@ -442,13 +333,119 @@ class MenuTransferTest extends TestCase
                 [
                     'label' => 'Icon',
                     'url' => 'https://example.com',
-                    'favicon_data' => 'data:text/html;base64,'.base64_encode('<script>alert(1)</script>'),
+                    'favicon_url' => "https://x.test/a.png') url('javascript:alert(1)",
                 ],
             ],
         ]);
     }
 
-    public function test_import_rejects_an_embedded_favicon_that_could_break_out_of_the_attribute(): void
+    public function test_import_rejects_a_foreign_payload(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('not a filament-topbar-menu export');
+
+        $this->transfer()->import(['some' => 'json']);
+    }
+
+    public function test_import_rejects_a_malformed_visibility_roles_value(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[items.0.visibility.roles]');
+
+        $this->transfer()->import([
+            'plugin' => MenuTransfer::PLUGIN,
+            'format' => MenuTransfer::FORMAT,
+            'items' => [
+                [
+                    'label' => 'Poison',
+                    'url' => 'https://example.com',
+                    'visibility' => ['roles' => ['x' => ['y' => 1]]],
+                ],
+            ],
+        ]);
+    }
+
+    public function test_import_rejects_a_non_boolean_hide_on_current_domain_value(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[items.0.visibility.hide_on_current_domain]');
+
+        $this->transfer()->import([
+            'plugin' => MenuTransfer::PLUGIN,
+            'format' => MenuTransfer::FORMAT,
+            'items' => [
+                [
+                    'label' => 'Poison',
+                    'url' => 'https://example.com',
+                    'visibility' => ['hide_on_current_domain' => 'yes'],
+                ],
+            ],
+        ]);
+    }
+
+    public function test_import_rejects_a_non_boolean_visibility_flag(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[items.0.visibility.auth]');
+
+        $this->transfer()->import([
+            'plugin' => MenuTransfer::PLUGIN,
+            'format' => MenuTransfer::FORMAT,
+            'items' => [
+                ['label' => 'Poison', 'url' => 'https://example.com', 'visibility' => ['auth' => 'yes']],
+            ],
+        ]);
+    }
+
+    public function test_import_rejects_a_non_http_favicon_url(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[items.0.favicon_url]');
+
+        $this->transfer()->import([
+            'plugin' => MenuTransfer::PLUGIN,
+            'format' => MenuTransfer::FORMAT,
+            'items' => [
+                ['label' => 'Icon', 'url' => 'https://example.com', 'favicon_url' => 'data:image/png;base64,AAAA'],
+            ],
+        ]);
+    }
+
+    #[DataProvider('unsafeUrlProvider')]
+    public function test_import_rejects_a_non_http_url(string $url): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[items.0.url]');
+
+        $this->transfer()->import([
+            'plugin' => MenuTransfer::PLUGIN,
+            'format' => MenuTransfer::FORMAT,
+            'items' => [
+                ['label' => 'Evil', 'url' => $url],
+            ],
+        ]);
+    }
+
+    public function test_import_rejects_a_non_scalar_route_parameter(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[items.0.route_parameters.report]');
+
+        $this->transfer()->import([
+            'plugin' => MenuTransfer::PLUGIN,
+            'format' => MenuTransfer::FORMAT,
+            'items' => [
+                [
+                    'label' => 'Report',
+                    'type' => TopbarMenuItem::TYPE_ROUTE,
+                    'route' => 'reports.show',
+                    'route_parameters' => ['report' => ['nested']],
+                ],
+            ],
+        ]);
+    }
+
+    public function test_import_rejects_a_non_string_embedded_favicon(): void
     {
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('[items.0.favicon_data]');
@@ -457,11 +454,7 @@ class MenuTransferTest extends TestCase
             'plugin' => MenuTransfer::PLUGIN,
             'format' => MenuTransfer::FORMAT,
             'items' => [
-                [
-                    'label' => 'Icon',
-                    'url' => 'https://example.com',
-                    'favicon_data' => 'data:image/png;base64,"><script>alert(1)</script>',
-                ],
+                ['label' => 'Icon', 'url' => 'https://example.com', 'favicon_data' => ['not', 'a', 'string']],
             ],
         ]);
     }
@@ -486,7 +479,7 @@ class MenuTransferTest extends TestCase
         ]);
     }
 
-    public function test_import_rejects_a_non_string_embedded_favicon(): void
+    public function test_import_rejects_an_embedded_favicon_that_could_break_out_of_the_attribute(): void
     {
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('[items.0.favicon_data]');
@@ -495,7 +488,31 @@ class MenuTransferTest extends TestCase
             'plugin' => MenuTransfer::PLUGIN,
             'format' => MenuTransfer::FORMAT,
             'items' => [
-                ['label' => 'Icon', 'url' => 'https://example.com', 'favicon_data' => ['not', 'a', 'string']],
+                [
+                    'label' => 'Icon',
+                    'url' => 'https://example.com',
+                    'favicon_data' => 'data:image/png;base64,"><script>alert(1)</script>',
+                ],
+            ],
+        ]);
+    }
+
+    public function test_import_rejects_an_embedded_favicon_that_is_not_a_whitelisted_image(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[items.0.favicon_data]');
+
+        // An import file is untrusted input whose values land in an <img src>
+        // on every panel page, so the type whitelist applies here too.
+        $this->transfer()->import([
+            'plugin' => MenuTransfer::PLUGIN,
+            'format' => MenuTransfer::FORMAT,
+            'items' => [
+                [
+                    'label' => 'Icon',
+                    'url' => 'https://example.com',
+                    'favicon_data' => 'data:text/html;base64,'.base64_encode('<script>alert(1)</script>'),
+                ],
             ],
         ]);
     }
@@ -514,72 +531,55 @@ class MenuTransferTest extends TestCase
         ]);
     }
 
-    public function test_import_rejects_a_non_scalar_route_parameter(): void
+    public function test_import_rejects_an_unsupported_format_version(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('[items.0.route_parameters.report]');
+        $this->expectExceptionMessage('Unsupported export format [99]');
+
+        $this->transfer()->import([
+            'plugin' => MenuTransfer::PLUGIN,
+            'format' => 99,
+            'items' => [],
+        ]);
+    }
+
+    public function test_import_reports_the_path_of_the_first_invalid_value(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[items.0.children.1.type]');
 
         $this->transfer()->import([
             'plugin' => MenuTransfer::PLUGIN,
             'format' => MenuTransfer::FORMAT,
             'items' => [
                 [
-                    'label' => 'Report',
-                    'type' => TopbarMenuItem::TYPE_ROUTE,
-                    'route' => 'reports.show',
-                    'route_parameters' => ['report' => ['nested']],
+                    'label' => 'Group',
+                    'children' => [
+                        ['label' => 'Fine', 'url' => 'https://example.com'],
+                        ['label' => 'Broken', 'type' => 'teleport'],
+                    ],
                 ],
             ],
         ]);
     }
 
-    public function test_import_rejects_a_malformed_visibility_roles_value(): void
+    public function test_import_still_refuses_a_tree_nested_past_the_structural_bound(): void
     {
+        // The bound is a recursion guard, not the rendering depth — but it is
+        // still a bound.
+        $item = ['label' => 'Deep', 'url' => 'https://example.com'];
+
+        for ($level = 0; $level < 12; $level++) {
+            $item = ['label' => "Level {$level}", 'url' => 'https://example.com', 'children' => [$item]];
+        }
+
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('[items.0.visibility.roles]');
+        $this->expectExceptionMessage('exceeds the maximum nesting depth');
 
         $this->transfer()->import([
             'plugin' => MenuTransfer::PLUGIN,
             'format' => MenuTransfer::FORMAT,
-            'items' => [
-                [
-                    'label' => 'Poison',
-                    'url' => 'https://example.com',
-                    'visibility' => ['roles' => ['x' => ['y' => 1]]],
-                ],
-            ],
-        ]);
-    }
-
-    public function test_import_rejects_a_non_boolean_visibility_flag(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('[items.0.visibility.auth]');
-
-        $this->transfer()->import([
-            'plugin' => MenuTransfer::PLUGIN,
-            'format' => MenuTransfer::FORMAT,
-            'items' => [
-                ['label' => 'Poison', 'url' => 'https://example.com', 'visibility' => ['auth' => 'yes']],
-            ],
-        ]);
-    }
-
-    public function test_import_rejects_a_non_boolean_hide_on_current_domain_value(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('[items.0.visibility.hide_on_current_domain]');
-
-        $this->transfer()->import([
-            'plugin' => MenuTransfer::PLUGIN,
-            'format' => MenuTransfer::FORMAT,
-            'items' => [
-                [
-                    'label' => 'Poison',
-                    'url' => 'https://example.com',
-                    'visibility' => ['hide_on_current_domain' => 'yes'],
-                ],
-            ],
+            'items' => [$item],
         ]);
     }
 
@@ -609,60 +609,60 @@ class MenuTransferTest extends TestCase
         );
     }
 
-    public function test_import_accepts_a_255_character_multibyte_label(): void
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function unsafeUrlProvider(): array
     {
-        $label = str_repeat('я', 255); // 255 characters, 510 bytes
-
-        $created = $this->transfer()->import([
-            'plugin' => MenuTransfer::PLUGIN,
-            'format' => MenuTransfer::FORMAT,
-            'items' => [
-                ['label' => $label, 'url' => 'https://example.com'],
-            ],
-        ]);
-
-        $this->assertSame(1, $created);
-        $this->assertSame($label, TopbarMenuItem::query()->firstOrFail()->label);
+        return [
+            'javascript scheme' => ['javascript:alert(document.cookie)'],
+            'javascript, mixed case' => ['JaVaScRiPt:alert(1)'],
+            // A browser strips tab and newline before it reads the scheme, so
+            // this navigates as `javascript:` while parse_url() sees a path.
+            'javascript, split by a newline' => ["java\nscript:alert(1)"],
+            'data scheme' => ['data:text/html,<script>alert(1)</script>'],
+            'vbscript scheme' => ['vbscript:msgbox(1)'],
+            'file scheme' => ['file:///etc/passwd'],
+            // Scheme without a host: parses as scheme+path, browsers read the
+            // href differently than PHP, and the hide_on_current_domain flag
+            // could never match it.
+            'scheme-only, no host' => ['http:foo'],
+            'scheme with empty host' => ['http://'],
+        ];
     }
 
-    public function test_an_append_import_flushes_the_menu_cache(): void
+    protected function seedMenu(): void
     {
-        TopbarMenuItem::create(['label' => 'Existing', 'url' => 'https://example.com']);
-
-        $menu = $this->app->make(TopbarMenu::class);
-        $menu->items();
-
-        $this->assertTrue(Cache::has($menu->cacheKey()));
-
-        // Import suppresses the per-item saved event, so the post-commit flush
-        // is the only thing keeping the rendered menu in sync — assert it runs.
-        $this->transfer()->import([
-            'plugin' => MenuTransfer::PLUGIN,
-            'format' => MenuTransfer::FORMAT,
-            'items' => [
-                ['label' => 'Imported', 'url' => 'https://imported.example.com'],
-            ],
+        $group = TopbarMenuItem::create([
+            'label' => 'Docs',
+            'type' => TopbarMenuItem::TYPE_URL,
+            'url' => 'https://docs.example.com',
+            'icon' => 'heroicon-o-book-open',
+            'sort' => 1,
         ]);
 
-        $this->assertFalse(Cache::has($menu->cacheKey()));
+        TopbarMenuItem::create([
+            'parent_id' => $group->id,
+            'label' => 'Admin guide',
+            'type' => TopbarMenuItem::TYPE_ROUTE,
+            'route' => 'admin.guide',
+            'route_parameters' => ['section' => 'intro'],
+            'target' => TopbarMenuItem::TARGET_BLANK,
+            'sort' => 5,
+            'visibility' => ['auth' => true, 'roles' => ['admin']],
+        ]);
+
+        TopbarMenuItem::create([
+            'label' => 'Blog',
+            'url' => 'https://blog.example.com',
+            'favicon_url' => 'https://blog.example.com/favicon.ico',
+            'is_active' => false,
+            'sort' => 2,
+        ]);
     }
 
-    public function test_import_applies_the_model_defaults_to_minimal_items(): void
+    protected function transfer(): MenuTransfer
     {
-        $this->transfer()->import([
-            'plugin' => MenuTransfer::PLUGIN,
-            'format' => MenuTransfer::FORMAT,
-            'items' => [
-                ['label' => 'Minimal', 'url' => 'https://example.com'],
-            ],
-        ]);
-
-        $item = TopbarMenuItem::query()->where('label', 'Minimal')->firstOrFail();
-
-        $this->assertSame(TopbarMenuItem::TYPE_URL, $item->type);
-        $this->assertSame(TopbarMenuItem::TARGET_SELF, $item->target);
-        $this->assertTrue($item->is_active);
-        $this->assertSame(0, $item->sort);
-        $this->assertNull($item->visibility);
+        return $this->app->make(MenuTransfer::class);
     }
 }

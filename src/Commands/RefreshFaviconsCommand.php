@@ -10,13 +10,13 @@ use Vaslv\FilamentTopbarMenu\TopbarMenu;
 
 class RefreshFaviconsCommand extends Command
 {
+    protected $description = 'Resolve and store favicons for external topbar menu links';
+
     protected $signature = 'filament-topbar-menu:refresh-favicons
         {--id=* : Only refresh the menu items with the given IDs}
         {--force : Refresh favicons for items that already have one}
         {--embed : Store the icon itself in the record instead of a link to it}
         {--timeout= : Stop after this many seconds and report what was done}';
-
-    protected $description = 'Resolve and store favicons for external topbar menu links';
 
     public function handle(FaviconResolver $resolver): int
     {

@@ -28,18 +28,14 @@ use Vaslv\FilamentTopbarMenu\Models\TopbarMenuItem;
  */
 class ListPageMissingTableTest extends TestCase
 {
-    protected function getPackageProviders($app): array
+    public function test_the_page_content_keeps_the_records_table_when_the_menu_table_exists(): void
     {
-        return array_merge(parent::getPackageProviders($app), [
-            ActionsServiceProvider::class,
-            FormsServiceProvider::class,
-            InfolistsServiceProvider::class,
-            NotificationsServiceProvider::class,
-            SchemasServiceProvider::class,
-            TablesServiceProvider::class,
-            WidgetsServiceProvider::class,
-            FilamentServiceProvider::class,
-        ]);
+        $components = (new ListTopbarMenuItems)->content(Schema::make())->getComponents();
+
+        $this->assertNotEmpty(array_filter(
+            $components,
+            fn ($component): bool => $component instanceof EmbeddedTable,
+        ));
     }
 
     public function test_the_page_content_replaces_the_records_table_when_the_menu_table_is_missing(): void
@@ -52,16 +48,6 @@ class ListPageMissingTableTest extends TestCase
         // the page — the content must degrade to an explanation instead.
         $this->assertCount(1, $components);
         $this->assertInstanceOf(EmptyState::class, $components[0]);
-    }
-
-    public function test_the_page_content_keeps_the_records_table_when_the_menu_table_exists(): void
-    {
-        $components = (new ListTopbarMenuItems)->content(Schema::make())->getComponents();
-
-        $this->assertNotEmpty(array_filter(
-            $components,
-            fn ($component): bool => $component instanceof EmbeddedTable,
-        ));
     }
 
     public function test_the_setup_action_creates_the_table_and_copies_the_local_menu_on_a_switch(): void
@@ -101,5 +87,19 @@ class ListPageMissingTableTest extends TestCase
 
         $this->assertNull($copied);
         $this->assertTrue(DbSchema::hasTable('filament_topbar_menu_items'));
+    }
+
+    protected function getPackageProviders($app): array
+    {
+        return array_merge(parent::getPackageProviders($app), [
+            ActionsServiceProvider::class,
+            FormsServiceProvider::class,
+            InfolistsServiceProvider::class,
+            NotificationsServiceProvider::class,
+            SchemasServiceProvider::class,
+            TablesServiceProvider::class,
+            WidgetsServiceProvider::class,
+            FilamentServiceProvider::class,
+        ]);
     }
 }

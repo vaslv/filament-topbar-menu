@@ -46,6 +46,150 @@ use Vaslv\FilamentTopbarMenu\Tests\Fixtures\TopbarMenuItemPolicy;
  */
 class AuthorizationTest extends TestCase
 {
+    public function test_a_file_that_is_not_an_export_is_reported_rather_than_thrown(): void
+    {
+        $this->actingAsUserAllowedTo('viewAny', 'view', 'create');
+
+        $file = $this->uploadedExport(['not' => 'a menu']);
+
+        // The action decodes untrusted bytes; a 500 on the list page is not the
+        // answer to a wrong file.
+        $this->importAction(new ListTopbarMenuItems)->call([
+            'data' => ['file' => $file, 'replace' => false],
+        ]);
+
+        $this->assertSame(0, TopbarMenuItem::query()->count());
+    }
+
+    public function test_reordering_stays_behind_the_reorder_policy(): void
+    {
+        // Filament wires this one itself — Resource::configureTable() calls
+        // ->authorizeReorder(static::canReorder(...)) — so the assertion pins
+        // that ->reorderable('sort') does not opt out of it by passing a
+        // condition of its own.
+        $table = $this->menuItemsTable();
+
+        $this->actingAsUserAllowedTo('viewAny', 'view');
+        $this->assertFalse($table->isReorderAuthorized());
+
+        $this->actingAsUserAllowedTo('viewAny', 'view', 'reorder');
+        $this->assertTrue($table->isReorderAuthorized());
+    }
+
+    public function test_the_bulk_favicon_action_authorizes_every_selected_record(): void
+    {
+        $record = TopbarMenuItem::create(['label' => 'Home', 'url' => 'https://example.com']);
+
+        $action = $this->toolbarAction('refreshFavicons');
+
+        // A custom BulkAction has no authorization of its own, so the package
+        // has to declare it. Filament filters the selection with this same
+        // response, which is why it is also what the action's `$records` are.
+        $this->assertTrue($action->shouldAuthorizeIndividualRecords());
+
+        $this->actingAsUserAllowedTo('viewAny', 'view');
+        $this->assertFalse($action->getIndividualRecordAuthorizationResponse($record)->allowed());
+
+        $this->actingAsUserAllowedTo('viewAny', 'view', 'update');
+        $this->assertTrue($action->getIndividualRecordAuthorizationResponse($record)->allowed());
+    }
+
+    public function test_the_import_honours_replace_for_a_user_who_can_delete(): void
+    {
+        TopbarMenuItem::create(['label' => 'Existing', 'url' => 'https://existing.test']);
+
+        $this->actingAsUserAllowedTo('viewAny', 'view', 'create', 'delete', 'deleteAny');
+
+        $file = $this->uploadedExport([
+            'plugin' => MenuTransfer::PLUGIN,
+            'format' => MenuTransfer::FORMAT,
+            'items' => [['label' => 'Imported', 'url' => 'https://imported.test']],
+        ]);
+
+        $this->importAction(new ListTopbarMenuItems)->call([
+            'data' => ['file' => $file, 'replace' => true],
+        ]);
+
+        // The other half: the guard must not have turned into a refusal.
+        $this->assertSame(1, TopbarMenuItem::query()->count());
+        $this->assertSame('Imported', TopbarMenuItem::query()->firstOrFail()->label);
+    }
+
+    public function test_the_import_ignores_replace_for_a_user_who_cannot_delete(): void
+    {
+        $existing = TopbarMenuItem::create(['label' => 'Existing', 'url' => 'https://existing.test']);
+
+        $this->actingAsUserAllowedTo('viewAny', 'view', 'create');
+
+        $file = $this->uploadedExport([
+            'plugin' => MenuTransfer::PLUGIN,
+            'format' => MenuTransfer::FORMAT,
+            'items' => [['label' => 'Imported', 'url' => 'https://imported.test']],
+        ]);
+
+        $this->importAction(new ListTopbarMenuItems)->call([
+            'data' => ['file' => $file, 'replace' => true],
+        ]);
+
+        // The toggle is hidden without the delete policy, but form state is
+        // client-controlled — the action re-checks, and this is that check. Its
+        // removal would let a create-only user wipe the whole menu, and on a
+        // fleet-shared table that is every app's menu.
+        $this->assertTrue($existing->exists());
+        $this->assertSame(2, TopbarMenuItem::query()->count());
+        $this->assertSame(1, TopbarMenuItem::query()->where('label', 'Existing')->count());
+    }
+
+    public function test_the_is_active_toggle_is_disabled_for_a_user_who_cannot_update(): void
+    {
+        $record = TopbarMenuItem::create(['label' => 'Home', 'url' => 'https://example.com']);
+
+        $this->actingAsUserAllowedTo('viewAny', 'view');
+
+        // `disabled()` is the only gate Filament consults before an inline
+        // editable column saves, so this assertion IS the authorization.
+        $this->assertTrue($this->isActiveColumn($record)->isDisabled());
+    }
+
+    public function test_the_is_active_toggle_is_judged_per_record(): void
+    {
+        // A policy that answers per record must be asked per record; deciding
+        // once for the column would be the subtle version of the same hole.
+        $allowed = TopbarMenuItem::create(['label' => 'Editable', 'url' => 'https://example.com']);
+        $denied = TopbarMenuItem::create(['label' => 'Locked', 'url' => 'https://example.org']);
+
+        $this->actingAsUserAllowedTo('viewAny', 'view', 'update');
+
+        config([TopbarMenuItemPolicy::LOCKED => [$denied->getKey()]]);
+
+        $this->assertFalse($this->isActiveColumn($allowed)->isDisabled());
+        $this->assertTrue($this->isActiveColumn($denied)->isDisabled());
+    }
+
+    public function test_the_is_active_toggle_stays_usable_for_a_user_who_can_update(): void
+    {
+        $record = TopbarMenuItem::create(['label' => 'Home', 'url' => 'https://example.com']);
+
+        $this->actingAsUserAllowedTo('viewAny', 'view', 'update');
+
+        $this->assertFalse($this->isActiveColumn($record)->isDisabled());
+    }
+
+    /**
+     * Sign in as a user holding exactly the given abilities.
+     */
+    protected function actingAsUserAllowedTo(string ...$abilities): RoleAwareUser
+    {
+        config([TopbarMenuItemPolicy::ABILITIES => $abilities]);
+
+        $user = new RoleAwareUser;
+        $user->id = 1;
+
+        $this->actingAs($user);
+
+        return $user;
+    }
+
     protected function getPackageProviders($app): array
     {
         // A real panel: Resource::can() reads the panel's authorization
@@ -63,26 +207,24 @@ class AuthorizationTest extends TestCase
         ]);
     }
 
-    protected function setUp(): void
+    protected function importAction(ListTopbarMenuItems $page): Action
     {
-        parent::setUp();
+        /** @var Action $action */
+        $action = (new ReflectionMethod($page, 'importAction'))->invoke($page);
 
-        Gate::policy(TopbarMenuItem::class, TopbarMenuItemPolicy::class);
+        return $action;
     }
 
-    /**
-     * Sign in as a user holding exactly the given abilities.
-     */
-    protected function actingAsUserAllowedTo(string ...$abilities): RoleAwareUser
+    protected function isActiveColumn(TopbarMenuItem $record): ToggleColumn
     {
-        config([TopbarMenuItemPolicy::ABILITIES => $abilities]);
+        /** @var ToggleColumn $column */
+        $column = $this->menuItemsTable()->getColumn('is_active');
 
-        $user = new RoleAwareUser;
-        $user->id = 1;
+        // The record is bound before isDisabled() is evaluated — see
+        // HasColumns::updateTableColumnState, the caller this mirrors.
+        $column->record($record);
 
-        $this->actingAs($user);
-
-        return $user;
+        return $column;
     }
 
     /**
@@ -113,16 +255,11 @@ class AuthorizationTest extends TestCase
         return $table;
     }
 
-    protected function isActiveColumn(TopbarMenuItem $record): ToggleColumn
+    protected function setUp(): void
     {
-        /** @var ToggleColumn $column */
-        $column = $this->menuItemsTable()->getColumn('is_active');
+        parent::setUp();
 
-        // The record is bound before isDisabled() is evaluated — see
-        // HasColumns::updateTableColumnState, the caller this mirrors.
-        $column->record($record);
-
-        return $column;
+        Gate::policy(TopbarMenuItem::class, TopbarMenuItemPolicy::class);
     }
 
     protected function toolbarAction(string $name): BulkAction
@@ -137,74 +274,6 @@ class AuthorizationTest extends TestCase
         }
 
         $this->fail("The items table has no toolbar action named [{$name}].");
-    }
-
-    public function test_the_is_active_toggle_is_disabled_for_a_user_who_cannot_update(): void
-    {
-        $record = TopbarMenuItem::create(['label' => 'Home', 'url' => 'https://example.com']);
-
-        $this->actingAsUserAllowedTo('viewAny', 'view');
-
-        // `disabled()` is the only gate Filament consults before an inline
-        // editable column saves, so this assertion IS the authorization.
-        $this->assertTrue($this->isActiveColumn($record)->isDisabled());
-    }
-
-    public function test_the_is_active_toggle_stays_usable_for_a_user_who_can_update(): void
-    {
-        $record = TopbarMenuItem::create(['label' => 'Home', 'url' => 'https://example.com']);
-
-        $this->actingAsUserAllowedTo('viewAny', 'view', 'update');
-
-        $this->assertFalse($this->isActiveColumn($record)->isDisabled());
-    }
-
-    public function test_the_is_active_toggle_is_judged_per_record(): void
-    {
-        // A policy that answers per record must be asked per record; deciding
-        // once for the column would be the subtle version of the same hole.
-        $allowed = TopbarMenuItem::create(['label' => 'Editable', 'url' => 'https://example.com']);
-        $denied = TopbarMenuItem::create(['label' => 'Locked', 'url' => 'https://example.org']);
-
-        $this->actingAsUserAllowedTo('viewAny', 'view', 'update');
-
-        config([TopbarMenuItemPolicy::LOCKED => [$denied->getKey()]]);
-
-        $this->assertFalse($this->isActiveColumn($allowed)->isDisabled());
-        $this->assertTrue($this->isActiveColumn($denied)->isDisabled());
-    }
-
-    public function test_the_bulk_favicon_action_authorizes_every_selected_record(): void
-    {
-        $record = TopbarMenuItem::create(['label' => 'Home', 'url' => 'https://example.com']);
-
-        $action = $this->toolbarAction('refreshFavicons');
-
-        // A custom BulkAction has no authorization of its own, so the package
-        // has to declare it. Filament filters the selection with this same
-        // response, which is why it is also what the action's `$records` are.
-        $this->assertTrue($action->shouldAuthorizeIndividualRecords());
-
-        $this->actingAsUserAllowedTo('viewAny', 'view');
-        $this->assertFalse($action->getIndividualRecordAuthorizationResponse($record)->allowed());
-
-        $this->actingAsUserAllowedTo('viewAny', 'view', 'update');
-        $this->assertTrue($action->getIndividualRecordAuthorizationResponse($record)->allowed());
-    }
-
-    public function test_reordering_stays_behind_the_reorder_policy(): void
-    {
-        // Filament wires this one itself — Resource::configureTable() calls
-        // ->authorizeReorder(static::canReorder(...)) — so the assertion pins
-        // that ->reorderable('sort') does not opt out of it by passing a
-        // condition of its own.
-        $table = $this->menuItemsTable();
-
-        $this->actingAsUserAllowedTo('viewAny', 'view');
-        $this->assertFalse($table->isReorderAuthorized());
-
-        $this->actingAsUserAllowedTo('viewAny', 'view', 'reorder');
-        $this->assertTrue($table->isReorderAuthorized());
     }
 
     /**
@@ -224,74 +293,5 @@ class AuthorizationTest extends TestCase
         );
 
         return new TemporaryUploadedFile('menu.json', 'local');
-    }
-
-    protected function importAction(ListTopbarMenuItems $page): Action
-    {
-        /** @var Action $action */
-        $action = (new ReflectionMethod($page, 'importAction'))->invoke($page);
-
-        return $action;
-    }
-
-    public function test_the_import_ignores_replace_for_a_user_who_cannot_delete(): void
-    {
-        $existing = TopbarMenuItem::create(['label' => 'Existing', 'url' => 'https://existing.test']);
-
-        $this->actingAsUserAllowedTo('viewAny', 'view', 'create');
-
-        $file = $this->uploadedExport([
-            'plugin' => MenuTransfer::PLUGIN,
-            'format' => MenuTransfer::FORMAT,
-            'items' => [['label' => 'Imported', 'url' => 'https://imported.test']],
-        ]);
-
-        $this->importAction(new ListTopbarMenuItems)->call([
-            'data' => ['file' => $file, 'replace' => true],
-        ]);
-
-        // The toggle is hidden without the delete policy, but form state is
-        // client-controlled — the action re-checks, and this is that check. Its
-        // removal would let a create-only user wipe the whole menu, and on a
-        // fleet-shared table that is every app's menu.
-        $this->assertTrue($existing->exists());
-        $this->assertSame(2, TopbarMenuItem::query()->count());
-        $this->assertSame(1, TopbarMenuItem::query()->where('label', 'Existing')->count());
-    }
-
-    public function test_the_import_honours_replace_for_a_user_who_can_delete(): void
-    {
-        TopbarMenuItem::create(['label' => 'Existing', 'url' => 'https://existing.test']);
-
-        $this->actingAsUserAllowedTo('viewAny', 'view', 'create', 'delete', 'deleteAny');
-
-        $file = $this->uploadedExport([
-            'plugin' => MenuTransfer::PLUGIN,
-            'format' => MenuTransfer::FORMAT,
-            'items' => [['label' => 'Imported', 'url' => 'https://imported.test']],
-        ]);
-
-        $this->importAction(new ListTopbarMenuItems)->call([
-            'data' => ['file' => $file, 'replace' => true],
-        ]);
-
-        // The other half: the guard must not have turned into a refusal.
-        $this->assertSame(1, TopbarMenuItem::query()->count());
-        $this->assertSame('Imported', TopbarMenuItem::query()->firstOrFail()->label);
-    }
-
-    public function test_a_file_that_is_not_an_export_is_reported_rather_than_thrown(): void
-    {
-        $this->actingAsUserAllowedTo('viewAny', 'view', 'create');
-
-        $file = $this->uploadedExport(['not' => 'a menu']);
-
-        // The action decodes untrusted bytes; a 500 on the list page is not the
-        // answer to a wrong file.
-        $this->importAction(new ListTopbarMenuItems)->call([
-            'data' => ['file' => $file, 'replace' => false],
-        ]);
-
-        $this->assertSame(0, TopbarMenuItem::query()->count());
     }
 }

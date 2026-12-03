@@ -21,17 +21,60 @@ use RuntimeException;
 class MenuTableSchema
 {
     /**
-     * The moment columns of the menu table.
-     */
-    private const TIMESTAMP_COLUMNS = ['created_at', 'updated_at'];
-
-    /**
      * The budget for the timestamp conversion, both for acquiring the table
      * lock and for the ALTER itself. The menu table is a handful of rows, so a
      * conversion that needs longer is waiting on someone else's lock: failing
      * fast and re-running the deploy beats queueing every menu read behind it.
      */
     private const CONVERSION_TIMEOUT = '5s';
+
+    /**
+     * The moment columns of the menu table.
+     */
+    private const TIMESTAMP_COLUMNS = ['created_at', 'updated_at'];
+
+    /**
+     * Add the `favicon_data` column to an existing menu table. Returns true when
+     * this call added it.
+     *
+     * Separate from ensure() because that one only ever creates a whole table:
+     * on an install that already has the menu, `hasTable()` is true and nothing
+     * inside the closure runs. Both the column's own migration and the
+     * create-table command call this, so a table created fresh and one upgraded
+     * in place end up with the same columns and types — the same contract
+     * ensure() has with that command. (Only the ordinal position can differ:
+     * `after()` is a MySQL-only modifier, so on PostgreSQL and SQLite an
+     * upgraded table carries the column last. Nothing here reads by position.)
+     *
+     * Idempotent by the same reasoning ensure() is: several apps may share one
+     * menu database and each records the migration separately.
+     */
+    public function addFaviconData(): bool
+    {
+        $tableName = $this->table();
+        $schema = Schema::connection($this->connection());
+
+        if (! $schema->hasTable($tableName) || $schema->hasColumn($tableName, 'favicon_data')) {
+            return false;
+        }
+
+        try {
+            $schema->table($tableName, function (Blueprint $table): void {
+                $table->mediumText('favicon_data')->nullable()->after('favicon_url');
+            });
+        } catch (QueryException $e) {
+            // Lost a race with a sibling app against the same shared database.
+            // The column being there is the desired end state, so only a column
+            // that genuinely failed to appear is an error worth rethrowing.
+            if (Schema::connection($this->connection())->hasColumn($tableName, 'favicon_data')) {
+                return false;
+            }
+
+            throw $e;
+        }
+
+        return true;
+    }
 
     /**
      * The connection the menu table lives on. Null means the application's
@@ -42,27 +85,29 @@ class MenuTableSchema
         return config('filament-topbar-menu.connection');
     }
 
-    public function table(): string
-    {
-        return config('filament-topbar-menu.table_name', 'filament_topbar_menu_items');
-    }
-
     /**
-     * Whether the menu table exists on the configured connection.
+     * Convert the naive (`timestamp without time zone`) moment columns of an
+     * existing menu table to `timestamptz`, reading each stored value as wall
+     * time in $timezone (default: storedTimezone()). Returns the converted
+     * columns; empty when there was nothing to do.
+     *
+     * PostgreSQL only — MySQL has no zoned type and its TIMESTAMP is what both
+     * timestamps() and timestampsTz() create, SQLite has no types at all.
+     * Columns that are already `timestamptz` are left alone, so the call is
+     * idempotent: several apps sharing one menu database each record the
+     * migration separately, and an app may have converted the table with a
+     * migration of its own. The check runs under the table lock, so two apps
+     * migrating at once cannot both convert (and shift) the same column.
+     *
+     * @return list<string>
      */
-    public function exists(): bool
+    public function convertTimestampsToTz(?string $timezone = null): array
     {
-        return Schema::connection($this->connection())->hasTable($this->table());
-    }
-
-    /**
-     * Whether a menu table (still) exists on the application's default
-     * connection — the copy source when an install switches to a dedicated
-     * connection.
-     */
-    public function existsOnDefaultConnection(): bool
-    {
-        return Schema::connection(null)->hasTable($this->table());
+        return $this->alterTimestampColumns(
+            from: 'timestamp without time zone',
+            to: 'timestamp(0) with time zone',
+            timezone: $timezone ?? $this->storedTimezone(),
+        );
     }
 
     /**
@@ -126,46 +171,37 @@ class MenuTableSchema
     }
 
     /**
-     * Add the `favicon_data` column to an existing menu table. Returns true when
-     * this call added it.
-     *
-     * Separate from ensure() because that one only ever creates a whole table:
-     * on an install that already has the menu, `hasTable()` is true and nothing
-     * inside the closure runs. Both the column's own migration and the
-     * create-table command call this, so a table created fresh and one upgraded
-     * in place end up with the same columns and types — the same contract
-     * ensure() has with that command. (Only the ordinal position can differ:
-     * `after()` is a MySQL-only modifier, so on PostgreSQL and SQLite an
-     * upgraded table carries the column last. Nothing here reads by position.)
-     *
-     * Idempotent by the same reasoning ensure() is: several apps may share one
-     * menu database and each records the migration separately.
+     * Whether the menu table exists on the configured connection.
      */
-    public function addFaviconData(): bool
+    public function exists(): bool
     {
-        $tableName = $this->table();
-        $schema = Schema::connection($this->connection());
+        return Schema::connection($this->connection())->hasTable($this->table());
+    }
 
-        if (! $schema->hasTable($tableName) || $schema->hasColumn($tableName, 'favicon_data')) {
-            return false;
-        }
+    /**
+     * Whether a menu table (still) exists on the application's default
+     * connection — the copy source when an install switches to a dedicated
+     * connection.
+     */
+    public function existsOnDefaultConnection(): bool
+    {
+        return Schema::connection(null)->hasTable($this->table());
+    }
 
-        try {
-            $schema->table($tableName, function (Blueprint $table): void {
-                $table->mediumText('favicon_data')->nullable()->after('favicon_url');
-            });
-        } catch (QueryException $e) {
-            // Lost a race with a sibling app against the same shared database.
-            // The column being there is the desired end state, so only a column
-            // that genuinely failed to appear is an error worth rethrowing.
-            if (Schema::connection($this->connection())->hasColumn($tableName, 'favicon_data')) {
-                return false;
-            }
-
-            throw $e;
-        }
-
-        return true;
+    /**
+     * The reverse of convertTimestampsToTz(): back to `timestamp(0) without
+     * time zone`, writing each moment as wall time in $timezone — the same
+     * zone the conversion used, so a round trip returns the original values.
+     *
+     * @return list<string>
+     */
+    public function revertTimestampsToNaive(?string $timezone = null): array
+    {
+        return $this->alterTimestampColumns(
+            from: 'timestamp with time zone',
+            to: 'timestamp(0) without time zone',
+            timezone: $timezone ?? $this->storedTimezone(),
+        );
     }
 
     /**
@@ -187,45 +223,9 @@ class MenuTableSchema
         return $timezone;
     }
 
-    /**
-     * Convert the naive (`timestamp without time zone`) moment columns of an
-     * existing menu table to `timestamptz`, reading each stored value as wall
-     * time in $timezone (default: storedTimezone()). Returns the converted
-     * columns; empty when there was nothing to do.
-     *
-     * PostgreSQL only — MySQL has no zoned type and its TIMESTAMP is what both
-     * timestamps() and timestampsTz() create, SQLite has no types at all.
-     * Columns that are already `timestamptz` are left alone, so the call is
-     * idempotent: several apps sharing one menu database each record the
-     * migration separately, and an app may have converted the table with a
-     * migration of its own. The check runs under the table lock, so two apps
-     * migrating at once cannot both convert (and shift) the same column.
-     *
-     * @return list<string>
-     */
-    public function convertTimestampsToTz(?string $timezone = null): array
+    public function table(): string
     {
-        return $this->alterTimestampColumns(
-            from: 'timestamp without time zone',
-            to: 'timestamp(0) with time zone',
-            timezone: $timezone ?? $this->storedTimezone(),
-        );
-    }
-
-    /**
-     * The reverse of convertTimestampsToTz(): back to `timestamp(0) without
-     * time zone`, writing each moment as wall time in $timezone — the same
-     * zone the conversion used, so a round trip returns the original values.
-     *
-     * @return list<string>
-     */
-    public function revertTimestampsToNaive(?string $timezone = null): array
-    {
-        return $this->alterTimestampColumns(
-            from: 'timestamp with time zone',
-            to: 'timestamp(0) without time zone',
-            timezone: $timezone ?? $this->storedTimezone(),
-        );
+        return config('filament-topbar-menu.table_name', 'filament_topbar_menu_items');
     }
 
     /**
@@ -316,6 +316,18 @@ class MenuTableSchema
         return $columns;
     }
 
+    private function assertKnownTimezone(Connection $connection, string $timezone): void
+    {
+        // The zone ends up in DDL, where PostgreSQL takes no bound parameters;
+        // only a name both PHP and the server know gets that far.
+        $known = in_array($timezone, timezone_identifiers_list(), true)
+            && (bool) $connection->scalar('SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = ?)', [$timezone]);
+
+        if (! $known) {
+            throw new InvalidArgumentException("Unknown time zone [{$timezone}] for the menu timestamp conversion; set filament-topbar-menu.stored_timezone to a zone name such as Europe/Moscow.");
+        }
+    }
+
     /**
      * @return array<string, string>
      */
@@ -341,17 +353,5 @@ class MenuTableSchema
         }
 
         return $types;
-    }
-
-    private function assertKnownTimezone(Connection $connection, string $timezone): void
-    {
-        // The zone ends up in DDL, where PostgreSQL takes no bound parameters;
-        // only a name both PHP and the server know gets that far.
-        $known = in_array($timezone, timezone_identifiers_list(), true)
-            && (bool) $connection->scalar('SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = ?)', [$timezone]);
-
-        if (! $known) {
-            throw new InvalidArgumentException("Unknown time zone [{$timezone}] for the menu timestamp conversion; set filament-topbar-menu.stored_timezone to a zone name such as Europe/Moscow.");
-        }
     }
 }

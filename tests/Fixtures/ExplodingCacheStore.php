@@ -23,6 +23,13 @@ class ExplodingCacheStore extends ArrayStore
      */
     public const FAILING_KEY = 'filament-topbar-menu';
 
+    public function forget($key): bool
+    {
+        $this->explodeOn($key);
+
+        return parent::forget($key);
+    }
+
     public function get($key): mixed
     {
         $this->explodeOn($key);
@@ -35,13 +42,6 @@ class ExplodingCacheStore extends ArrayStore
         $this->explodeOn($key);
 
         return parent::put($key, $value, $seconds);
-    }
-
-    public function forget($key): bool
-    {
-        $this->explodeOn($key);
-
-        return parent::forget($key);
     }
 
     protected function explodeOn(string $key): void

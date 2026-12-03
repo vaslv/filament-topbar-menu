@@ -26,20 +26,6 @@ use Vaslv\FilamentTopbarMenu\TopbarMenu;
  */
 class RenderTrustTest extends TestCase
 {
-    protected function getPackageProviders($app): array
-    {
-        return array_merge(parent::getPackageProviders($app), [
-            ActionsServiceProvider::class,
-            FormsServiceProvider::class,
-            InfolistsServiceProvider::class,
-            NotificationsServiceProvider::class,
-            SchemasServiceProvider::class,
-            TablesServiceProvider::class,
-            WidgetsServiceProvider::class,
-            FilamentServiceProvider::class,
-        ]);
-    }
-
     /**
      * @return array<string, array{string}>
      */
@@ -62,15 +48,6 @@ class RenderTrustTest extends TestCase
         ];
     }
 
-    #[DataProvider('executableUrls')]
-    public function test_resolve_url_refuses_a_url_the_render_path_must_not_emit(string $url): void
-    {
-        $item = TopbarMenuItem::create(['label' => 'Bad', 'type' => TopbarMenuItem::TYPE_URL]);
-        $item->forceFill(['url' => $url])->save();
-
-        $this->assertNull($item->resolveUrl(), "[{$url}] must not reach an href.");
-    }
-
     /**
      * @return array<string, array{string}>
      */
@@ -87,45 +64,17 @@ class RenderTrustTest extends TestCase
         ];
     }
 
-    #[DataProvider('legitimateUrls')]
-    public function test_resolve_url_keeps_a_link_a_menu_legitimately_holds(string $url): void
+    public function test_display_icon_keeps_a_favicon_link_the_resolver_would_have_stored(): void
     {
-        $item = TopbarMenuItem::create(['label' => 'Good', 'type' => TopbarMenuItem::TYPE_URL]);
-        $item->forceFill(['url' => $url])->save();
+        $item = TopbarMenuItem::create([
+            'label' => 'Docs',
+            'type' => TopbarMenuItem::TYPE_URL,
+            'url' => 'https://example.com',
+            'icon' => 'heroicon-o-book-open',
+            'favicon_url' => 'https://example.com/favicon.ico',
+        ]);
 
-        $this->assertSame($url, $item->resolveUrl());
-    }
-
-    public function test_the_menu_view_drops_an_item_whose_url_is_executable(): void
-    {
-        $item = TopbarMenuItem::create(['label' => 'Payroll', 'type' => TopbarMenuItem::TYPE_URL]);
-        $item->forceFill(['url' => 'javascript:alert(document.cookie)'])->save();
-
-        $html = view('filament-topbar-menu::menu', [
-            'items' => app(TopbarMenu::class)->visibleItems(),
-            'user' => null,
-        ])->render();
-
-        // The item is skipped whole, not escaped into the page: an escaped
-        // `javascript:` href still runs on click.
-        $this->assertStringNotContainsString('javascript:', $html);
-        $this->assertStringNotContainsString('Payroll', $html);
-    }
-
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function unrenderableFaviconUrls(): array
-    {
-        return [
-            // An authenticated same-origin GET fired from every panel page.
-            'same-origin path' => ['/admin/users/1/delete'],
-            'protocol-relative' => ['//tracker.example.com/beacon.gif'],
-            'no host' => ['http:favicon.ico'],
-            'data uri' => ['data:image/png;base64,AAAA'],
-            'quote in the value' => ['https://evil.test/a.png" onerror="alert(1)'],
-            'whitespace in the value' => ['https://evil.test/a b.png'],
-        ];
+        $this->assertSame('https://example.com/favicon.ico', $item->displayIcon());
     }
 
     #[DataProvider('unrenderableFaviconUrls')]
@@ -144,17 +93,22 @@ class RenderTrustTest extends TestCase
         $this->assertSame('heroicon-o-book-open', $item->displayIcon());
     }
 
-    public function test_display_icon_keeps_a_favicon_link_the_resolver_would_have_stored(): void
+    #[DataProvider('legitimateUrls')]
+    public function test_resolve_url_keeps_a_link_a_menu_legitimately_holds(string $url): void
     {
-        $item = TopbarMenuItem::create([
-            'label' => 'Docs',
-            'type' => TopbarMenuItem::TYPE_URL,
-            'url' => 'https://example.com',
-            'icon' => 'heroicon-o-book-open',
-            'favicon_url' => 'https://example.com/favicon.ico',
-        ]);
+        $item = TopbarMenuItem::create(['label' => 'Good', 'type' => TopbarMenuItem::TYPE_URL]);
+        $item->forceFill(['url' => $url])->save();
 
-        $this->assertSame('https://example.com/favicon.ico', $item->displayIcon());
+        $this->assertSame($url, $item->resolveUrl());
+    }
+
+    #[DataProvider('executableUrls')]
+    public function test_resolve_url_refuses_a_url_the_render_path_must_not_emit(string $url): void
+    {
+        $item = TopbarMenuItem::create(['label' => 'Bad', 'type' => TopbarMenuItem::TYPE_URL]);
+        $item->forceFill(['url' => $url])->save();
+
+        $this->assertNull($item->resolveUrl(), "[{$url}] must not reach an href.");
     }
 
     public function test_the_menu_view_does_not_emit_a_refused_favicon_link(): void
@@ -176,6 +130,22 @@ class RenderTrustTest extends TestCase
         $this->assertStringNotContainsString('users/1/delete', $html);
     }
 
+    public function test_the_menu_view_drops_an_item_whose_url_is_executable(): void
+    {
+        $item = TopbarMenuItem::create(['label' => 'Payroll', 'type' => TopbarMenuItem::TYPE_URL]);
+        $item->forceFill(['url' => 'javascript:alert(document.cookie)'])->save();
+
+        $html = view('filament-topbar-menu::menu', [
+            'items' => app(TopbarMenu::class)->visibleItems(),
+            'user' => null,
+        ])->render();
+
+        // The item is skipped whole, not escaped into the page: an escaped
+        // `javascript:` href still runs on click.
+        $this->assertStringNotContainsString('javascript:', $html);
+        $this->assertStringNotContainsString('Payroll', $html);
+    }
+
     public function test_the_three_gates_share_one_definition(): void
     {
         // The favicon rule used to exist three times — in the resolver, in the
@@ -185,5 +155,35 @@ class RenderTrustTest extends TestCase
         $this->assertFalse(TopbarMenuItem::isStorableFaviconUrl('http:favicon.ico'));
         $this->assertFalse(TopbarMenuItem::isStorableFaviconUrl(str_repeat('a', 300)));
         $this->assertTrue(TopbarMenuItem::isStorableFaviconUrl('https://example.com/favicon.ico'));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function unrenderableFaviconUrls(): array
+    {
+        return [
+            // An authenticated same-origin GET fired from every panel page.
+            'same-origin path' => ['/admin/users/1/delete'],
+            'protocol-relative' => ['//tracker.example.com/beacon.gif'],
+            'no host' => ['http:favicon.ico'],
+            'data uri' => ['data:image/png;base64,AAAA'],
+            'quote in the value' => ['https://evil.test/a.png" onerror="alert(1)'],
+            'whitespace in the value' => ['https://evil.test/a b.png'],
+        ];
+    }
+
+    protected function getPackageProviders($app): array
+    {
+        return array_merge(parent::getPackageProviders($app), [
+            ActionsServiceProvider::class,
+            FormsServiceProvider::class,
+            InfolistsServiceProvider::class,
+            NotificationsServiceProvider::class,
+            SchemasServiceProvider::class,
+            TablesServiceProvider::class,
+            WidgetsServiceProvider::class,
+            FilamentServiceProvider::class,
+        ]);
     }
 }

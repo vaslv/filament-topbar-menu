@@ -9,21 +9,6 @@ use Vaslv\FilamentTopbarMenu\Support\FaviconResolver;
 
 class TopbarMenuServiceProvider extends ServiceProvider
 {
-    public function register(): void
-    {
-        $this->mergeConfigFrom(__DIR__.'/../config/filament-topbar-menu.php', 'filament-topbar-menu');
-
-        // scoped(), not singleton(): TopbarMenu memoizes the resolved menu for
-        // the request, because the plugin renders the menu twice on every panel
-        // page (desktop copy plus mobile copy). A scoped binding is one instance
-        // per request and per queued job, and Octane flushes it between
-        // requests — a singleton would carry one request's menu into the next.
-        $this->app->scoped(TopbarMenu::class);
-
-        // Stateless, so a singleton is right here.
-        $this->app->singleton(FaviconResolver::class);
-    }
-
     public function boot(): void
     {
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'filament-topbar-menu');
@@ -54,5 +39,20 @@ class TopbarMenuServiceProvider extends ServiceProvider
                 __DIR__.'/../resources/lang' => $this->app->langPath('vendor/filament-topbar-menu'),
             ], 'filament-topbar-menu-translations');
         }
+    }
+
+    public function register(): void
+    {
+        $this->mergeConfigFrom(__DIR__.'/../config/filament-topbar-menu.php', 'filament-topbar-menu');
+
+        // scoped(), not singleton(): TopbarMenu memoizes the resolved menu for
+        // the request, because the plugin renders the menu twice on every panel
+        // page (desktop copy plus mobile copy). A scoped binding is one instance
+        // per request and per queued job, and Octane flushes it between
+        // requests — a singleton would carry one request's menu into the next.
+        $this->app->scoped(TopbarMenu::class);
+
+        // Stateless, so a singleton is right here.
+        $this->app->singleton(FaviconResolver::class);
     }
 }

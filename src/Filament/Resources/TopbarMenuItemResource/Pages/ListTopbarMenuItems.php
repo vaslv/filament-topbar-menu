@@ -22,25 +22,13 @@ use Vaslv\FilamentTopbarMenu\TopbarMenu;
 
 class ListTopbarMenuItems extends ListRecords
 {
-    protected static string $resource = TopbarMenuItemResource::class;
-
     /**
      * Per-request memo of the missing-table check; several visibility
      * closures and content() ask for it during a single render.
      */
     protected ?bool $menuTableIsMissing = null;
 
-    protected function getHeaderActions(): array
-    {
-        return [
-            $this->setupTableAction(),
-            $this->exportAction(),
-            $this->importAction(),
-            $this->flushCacheAction(),
-            CreateAction::make()
-                ->visible(fn (): bool => ! $this->menuTableIsMissing()),
-        ];
-    }
+    protected static string $resource = TopbarMenuItemResource::class;
 
     /**
      * The list page must survive a missing menu table — the window between
@@ -86,71 +74,28 @@ class ListTopbarMenuItems extends ListRecords
         return parent::applySortingToTableQuery($query);
     }
 
-    protected function setupTableAction(): Action
+    protected function exportAction(): Action
     {
-        return Action::make('setupTable')
-            ->label($this->trans('actions.create_table'))
-            ->icon('heroicon-m-circle-stack')
-            ->color('warning')
-            // The action repairs infrastructure and can pull the whole local
-            // menu into the shared database — gate it like record creation.
-            ->visible(fn (): bool => $this->menuTableIsMissing() && TopbarMenuItemResource::canCreate())
-            ->action(function (): void {
-                try {
-                    $copied = $this->setUpMenuTable();
-                } catch (InvalidArgumentException $exception) {
-                    // The table was created, but a legacy local row failed the
-                    // copy's validation — nothing was copied (the import is
-                    // transactional). Surface the row so it can be fixed and
-                    // the menu re-imported through the Export/Import actions.
-                    Notification::make()
-                        ->title($this->trans('notifications.table_created'))
-                        ->body($exception->getMessage())
-                        ->warning()
-                        ->send();
+        return Action::make('export')
+            ->label($this->trans('actions.export'))
+            ->icon('heroicon-m-arrow-down-tray')
+            ->color('gray')
+            // Export dumps every item (including inactive ones and role
+            // visibility rules), so require the resource's view gate rather
+            // than relying on page access alone. Hidden while the menu table
+            // is missing — there is nothing to export and the query would 500.
+            ->visible(fn (): bool => ! $this->menuTableIsMissing() && TopbarMenuItemResource::canViewAny())
+            ->action(function (): StreamedResponse {
+                $payload = app(MenuTransfer::class)->export();
 
-                    $this->redirect(TopbarMenuItemResource::getUrl());
-
-                    return;
-                }
-
-                Notification::make()
-                    ->title($this->trans('notifications.table_created'))
-                    ->body($copied === null ? null : $this->trans('notifications.table_copied', ['count' => $copied]))
-                    ->success()
-                    ->send();
-
-                // A full redirect, not a re-render: the whole page (header
-                // actions, records table) must rebuild against the now
-                // existing table.
-                $this->redirect(TopbarMenuItemResource::getUrl());
+                return response()->streamDownload(
+                    function () use ($payload): void {
+                        echo json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                    },
+                    'topbar-menu-'.now()->format('Y-m-d').'.json',
+                    ['Content-Type' => 'application/json'],
+                );
             });
-    }
-
-    /**
-     * Create the menu table on the configured connection and, in the switch
-     * scenario (dedicated connection, empty dedicated menu, local menu still
-     * on the default connection), copy the local menu over — the exact
-     * behavior of `filament-topbar-menu:create-table --copy-from-default`.
-     *
-     * @return int|null The number of copied items, or null when nothing needed copying.
-     */
-    protected function setUpMenuTable(): ?int
-    {
-        $schema = app(MenuTableSchema::class);
-
-        $schema->ensure();
-
-        $shouldCopy = $schema->connection() !== null
-            && TopbarMenuItem::query()->count() === 0
-            && $schema->existsOnDefaultConnection();
-
-        return $shouldCopy ? app(MenuTransfer::class)->copyFromDefaultConnection() : null;
-    }
-
-    protected function menuTableIsMissing(): bool
-    {
-        return $this->menuTableIsMissing ??= ! app(MenuTableSchema::class)->exists();
     }
 
     /**
@@ -186,28 +131,16 @@ class ListTopbarMenuItems extends ListRecords
             });
     }
 
-    protected function exportAction(): Action
+    protected function getHeaderActions(): array
     {
-        return Action::make('export')
-            ->label($this->trans('actions.export'))
-            ->icon('heroicon-m-arrow-down-tray')
-            ->color('gray')
-            // Export dumps every item (including inactive ones and role
-            // visibility rules), so require the resource's view gate rather
-            // than relying on page access alone. Hidden while the menu table
-            // is missing — there is nothing to export and the query would 500.
-            ->visible(fn (): bool => ! $this->menuTableIsMissing() && TopbarMenuItemResource::canViewAny())
-            ->action(function (): StreamedResponse {
-                $payload = app(MenuTransfer::class)->export();
-
-                return response()->streamDownload(
-                    function () use ($payload): void {
-                        echo json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-                    },
-                    'topbar-menu-'.now()->format('Y-m-d').'.json',
-                    ['Content-Type' => 'application/json'],
-                );
-            });
+        return [
+            $this->setupTableAction(),
+            $this->exportAction(),
+            $this->importAction(),
+            $this->flushCacheAction(),
+            CreateAction::make()
+                ->visible(fn (): bool => ! $this->menuTableIsMissing()),
+        ];
     }
 
     protected function importAction(): Action
@@ -289,6 +222,73 @@ class ListTopbarMenuItems extends ListRecords
                     ->title($this->trans('notifications.import_success', ['count' => $count]))
                     ->success()
                     ->send();
+            });
+    }
+
+    protected function menuTableIsMissing(): bool
+    {
+        return $this->menuTableIsMissing ??= ! app(MenuTableSchema::class)->exists();
+    }
+
+    /**
+     * Create the menu table on the configured connection and, in the switch
+     * scenario (dedicated connection, empty dedicated menu, local menu still
+     * on the default connection), copy the local menu over — the exact
+     * behavior of `filament-topbar-menu:create-table --copy-from-default`.
+     *
+     * @return int|null The number of copied items, or null when nothing needed copying.
+     */
+    protected function setUpMenuTable(): ?int
+    {
+        $schema = app(MenuTableSchema::class);
+
+        $schema->ensure();
+
+        $shouldCopy = $schema->connection() !== null
+            && TopbarMenuItem::query()->count() === 0
+            && $schema->existsOnDefaultConnection();
+
+        return $shouldCopy ? app(MenuTransfer::class)->copyFromDefaultConnection() : null;
+    }
+
+    protected function setupTableAction(): Action
+    {
+        return Action::make('setupTable')
+            ->label($this->trans('actions.create_table'))
+            ->icon('heroicon-m-circle-stack')
+            ->color('warning')
+            // The action repairs infrastructure and can pull the whole local
+            // menu into the shared database — gate it like record creation.
+            ->visible(fn (): bool => $this->menuTableIsMissing() && TopbarMenuItemResource::canCreate())
+            ->action(function (): void {
+                try {
+                    $copied = $this->setUpMenuTable();
+                } catch (InvalidArgumentException $exception) {
+                    // The table was created, but a legacy local row failed the
+                    // copy's validation — nothing was copied (the import is
+                    // transactional). Surface the row so it can be fixed and
+                    // the menu re-imported through the Export/Import actions.
+                    Notification::make()
+                        ->title($this->trans('notifications.table_created'))
+                        ->body($exception->getMessage())
+                        ->warning()
+                        ->send();
+
+                    $this->redirect(TopbarMenuItemResource::getUrl());
+
+                    return;
+                }
+
+                Notification::make()
+                    ->title($this->trans('notifications.table_created'))
+                    ->body($copied === null ? null : $this->trans('notifications.table_copied', ['count' => $copied]))
+                    ->success()
+                    ->send();
+
+                // A full redirect, not a re-render: the whole page (header
+                // actions, records table) must rebuild against the now
+                // existing table.
+                $this->redirect(TopbarMenuItemResource::getUrl());
             });
     }
 

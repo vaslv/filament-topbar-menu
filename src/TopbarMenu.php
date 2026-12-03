@@ -30,6 +30,60 @@ class TopbarMenu
     protected ?Collection $resolved = null;
 
     /**
+     * The cache key of the menu snapshot, scoped to the storage it was built
+     * from.
+     *
+     * The configured key alone was not enough. Both halves of "where the menu
+     * lives" — `connection` and `table_name` — are read from config at call
+     * time, and the model's own docblock points out that an explicitly assigned
+     * connection (Model::on(), as tenancy code uses) wins over both. So the key
+     * has to name what it holds, or switching either one serves the previous
+     * database's menu until the entry expires, and an app that swaps the
+     * connection per tenant serves whichever tenant happened to write the entry
+     * first — including that tenant's inactive rows and role-restricted items,
+     * since visibility is applied after the cache, not before it.
+     *
+     * Not a complete tenancy story: an app that scopes the menu with a global
+     * scope rather than a connection is invisible from here and still needs a
+     * tenant-aware cache store or its own `cache_key`. Naming the connection and
+     * the table covers what this package itself can vary.
+     */
+    public function cacheKey(): string
+    {
+        $model = new TopbarMenuItem;
+
+        return implode(':', [
+            config('filament-topbar-menu.cache_key', 'filament-topbar-menu.items'),
+            $model->getConnectionName() ?? 'default',
+            $model->getTable(),
+        ]);
+    }
+
+    /**
+     * Drop the cached snapshot.
+     *
+     * Best-effort by design: this runs from the model's saved/deleted hooks, so
+     * a store that is down would otherwise turn every menu write — and every
+     * import — into a 500. There is nothing to invalidate on a store that
+     * cannot answer, and items() degrades to an empty menu on the read side for
+     * the same fault, so swallowing the failure here loses nothing that was
+     * still working.
+     */
+    public function flushCache(): void
+    {
+        // The in-request memo goes first and unconditionally. Every write in
+        // this package flushes through here, so a save during the request must
+        // not leave the pre-save tree standing for whatever renders next.
+        $this->resolved = null;
+
+        try {
+            Cache::forget($this->cacheKey());
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    /**
      * The menu tree: active root items (ordered by `sort`) with their active
      * children eager loaded.
      *
@@ -106,95 +160,6 @@ class TopbarMenu
     }
 
     /**
-     * Drop the cached snapshot.
-     *
-     * Best-effort by design: this runs from the model's saved/deleted hooks, so
-     * a store that is down would otherwise turn every menu write — and every
-     * import — into a 500. There is nothing to invalidate on a store that
-     * cannot answer, and items() degrades to an empty menu on the read side for
-     * the same fault, so swallowing the failure here loses nothing that was
-     * still working.
-     */
-    public function flushCache(): void
-    {
-        // The in-request memo goes first and unconditionally. Every write in
-        // this package flushes through here, so a save during the request must
-        // not leave the pre-save tree standing for whatever renders next.
-        $this->resolved = null;
-
-        try {
-            Cache::forget($this->cacheKey());
-        } catch (Throwable $e) {
-            report($e);
-        }
-    }
-
-    /**
-     * The cache key of the menu snapshot, scoped to the storage it was built
-     * from.
-     *
-     * The configured key alone was not enough. Both halves of "where the menu
-     * lives" — `connection` and `table_name` — are read from config at call
-     * time, and the model's own docblock points out that an explicitly assigned
-     * connection (Model::on(), as tenancy code uses) wins over both. So the key
-     * has to name what it holds, or switching either one serves the previous
-     * database's menu until the entry expires, and an app that swaps the
-     * connection per tenant serves whichever tenant happened to write the entry
-     * first — including that tenant's inactive rows and role-restricted items,
-     * since visibility is applied after the cache, not before it.
-     *
-     * Not a complete tenancy story: an app that scopes the menu with a global
-     * scope rather than a connection is invisible from here and still needs a
-     * tenant-aware cache store or its own `cache_key`. Naming the connection and
-     * the table covers what this package itself can vary.
-     */
-    public function cacheKey(): string
-    {
-        $model = new TopbarMenuItem;
-
-        return implode(':', [
-            config('filament-topbar-menu.cache_key', 'filament-topbar-menu.items'),
-            $model->getConnectionName() ?? 'default',
-            $model->getTable(),
-        ]);
-    }
-
-    /**
-     * The cached snapshot, or a freshly computed one on a miss. Returns mixed on
-     * purpose: a store can hand back anything (e.g. an older release's model
-     * collection), which the caller validates before trusting.
-     */
-    protected function remember(): mixed
-    {
-        return Cache::remember(
-            $this->cacheKey(),
-            config('filament-topbar-menu.cache_ttl', 3600),
-            fn (): array => $this->snapshot(),
-        );
-    }
-
-    /**
-     * A serialization-safe snapshot of the menu tree: each active root item's raw
-     * attributes plus its active children's raw attributes. Only scalars, so it
-     * round-trips through any cache store without class resolution.
-     *
-     * @return list<array{attributes: array<string, mixed>, children: list<array{attributes: array<string, mixed>}>}>
-     */
-    protected function snapshot(): array
-    {
-        return $this->query()
-            ->map(fn (TopbarMenuItem $item): array => [
-                'attributes' => $item->getAttributes(),
-                'children' => $item->activeChildren
-                    ->map(fn (TopbarMenuItem $child): array => ['attributes' => $child->getAttributes()])
-                    ->values()
-                    ->all(),
-            ])
-            ->values()
-            ->all();
-    }
-
-    /**
      * Rebuild the tree of models from a snapshot. Models are created with
      * newFromBuilder (no queries, no events) and each root's active children are
      * reattached as a relation, so the view keeps working entirely off models.
@@ -234,22 +199,6 @@ class TopbarMenu
     }
 
     /**
-     * The menu tree straight from the database: active root items (ordered by
-     * `sort`) with their active children eager loaded.
-     *
-     * @return Collection<int, TopbarMenuItem>
-     */
-    protected function query(): Collection
-    {
-        return TopbarMenuItem::query()
-            ->root()
-            ->active()
-            ->ordered()
-            ->with('activeChildren')
-            ->get();
-    }
-
-    /**
      * Whether a cached value is a snapshot this class wrote — a list of nodes,
      * each an array with an `attributes` array and a `children` array. Anything
      * else (a stale model collection from an older release, a corrupted entry) is
@@ -281,5 +230,56 @@ class TopbarMenu
         }
 
         return true;
+    }
+
+    /**
+     * The menu tree straight from the database: active root items (ordered by
+     * `sort`) with their active children eager loaded.
+     *
+     * @return Collection<int, TopbarMenuItem>
+     */
+    protected function query(): Collection
+    {
+        return TopbarMenuItem::query()
+            ->root()
+            ->active()
+            ->ordered()
+            ->with('activeChildren')
+            ->get();
+    }
+
+    /**
+     * The cached snapshot, or a freshly computed one on a miss. Returns mixed on
+     * purpose: a store can hand back anything (e.g. an older release's model
+     * collection), which the caller validates before trusting.
+     */
+    protected function remember(): mixed
+    {
+        return Cache::remember(
+            $this->cacheKey(),
+            config('filament-topbar-menu.cache_ttl', 3600),
+            fn (): array => $this->snapshot(),
+        );
+    }
+
+    /**
+     * A serialization-safe snapshot of the menu tree: each active root item's raw
+     * attributes plus its active children's raw attributes. Only scalars, so it
+     * round-trips through any cache store without class resolution.
+     *
+     * @return list<array{attributes: array<string, mixed>, children: list<array{attributes: array<string, mixed>}>}>
+     */
+    protected function snapshot(): array
+    {
+        return $this->query()
+            ->map(fn (TopbarMenuItem $item): array => [
+                'attributes' => $item->getAttributes(),
+                'children' => $item->activeChildren
+                    ->map(fn (TopbarMenuItem $child): array => ['attributes' => $child->getAttributes()])
+                    ->values()
+                    ->all(),
+            ])
+            ->values()
+            ->all();
     }
 }

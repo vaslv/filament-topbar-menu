@@ -40,40 +40,42 @@ use Vaslv\FilamentTopbarMenu\Tests\Fixtures\TestPanelProvider;
  */
 class ViewPageTest extends TestCase
 {
-    protected function getPackageProviders($app): array
+    public function test_a_cached_route_collection_that_has_the_page_keeps_it(): void
     {
-        return array_merge(parent::getPackageProviders($app), [
-            ActionsServiceProvider::class,
-            FormsServiceProvider::class,
-            InfolistsServiceProvider::class,
-            NotificationsServiceProvider::class,
-            SchemasServiceProvider::class,
-            TablesServiceProvider::class,
-            WidgetsServiceProvider::class,
-            FilamentServiceProvider::class,
-            TestPanelProvider::class,
-        ]);
+        // The normal cached deploy: the route is in the cache, so nothing is
+        // degraded — the guard above must not punish every cached panel.
+        $this->app->instance('routes.cached', true);
+
+        $this->assertTrue(TopbarMenuItemResource::hasViewPage());
+        $this->assertArrayHasKey('view', TopbarMenuItemResource::getPages());
     }
 
-    public function test_the_page_is_routed_after_create_so_the_create_url_is_not_swallowed(): void
+    public function test_a_published_config_without_the_key_still_gets_the_page(): void
     {
-        // No config set anywhere in this class: the page is part of the
-        // resource unless an application turns it off.
+        $config = config('filament-topbar-menu');
+
+        unset($config['enable_view_page']);
+
+        config()->set('filament-topbar-menu', $config);
+
+        // The upgrade path: a config file published before this key existed.
+        // The fallback has to match the packaged default, or updating the
+        // package would silently drop the page for every such install.
         $this->assertTrue(TopbarMenuItemResource::hasViewPage());
+    }
 
-        $pages = TopbarMenuItemResource::getPages();
-
-        $this->assertArrayHasKey('view', $pages);
-
-        // `/{record}` matches `/create` as well, so the create page has to be
-        // registered first or it becomes unreachable.
-        $this->assertSame(['index', 'create', 'view', 'edit'], array_keys($pages));
+    public function test_creating_an_item_lands_on_the_edit_form_while_the_page_is_disabled(): void
+    {
+        config()->set('filament-topbar-menu.enable_view_page', false);
 
         $item = TopbarMenuItem::create(['label' => 'Docs', 'url' => 'https://docs.example.com']);
 
+        $page = new CreateTopbarMenuItem;
+        $page->record = $item;
+
         $this->assertSame(
-            "http://localhost/admin/topbar-menu-items/{$item->getKey()}",
-            TopbarMenuItemResource::getUrl('view', ['record' => $item]),
+            TopbarMenuItemResource::getUrl('edit', ['record' => $item]),
+            (new ReflectionMethod($page, 'getRedirectUrl'))->invoke($page),
         );
     }
 
@@ -93,19 +95,17 @@ class ViewPageTest extends TestCase
         );
     }
 
-    public function test_creating_an_item_lands_on_the_edit_form_while_the_page_is_disabled(): void
+    public function test_nothing_is_added_while_the_page_is_disabled(): void
     {
         config()->set('filament-topbar-menu.enable_view_page', false);
 
-        $item = TopbarMenuItem::create(['label' => 'Docs', 'url' => 'https://docs.example.com']);
+        $this->assertFalse(TopbarMenuItemResource::hasViewPage());
+        $this->assertArrayNotHasKey('view', TopbarMenuItemResource::getPages());
 
-        $page = new CreateTopbarMenuItem;
-        $page->record = $item;
-
-        $this->assertSame(
-            TopbarMenuItemResource::getUrl('edit', ['record' => $item]),
-            (new ReflectionMethod($page, 'getRedirectUrl'))->invoke($page),
-        );
+        // Not merely hidden: a ViewAction without a view route falls back to a
+        // modal, which is not the opt-out that disabling the page asks for.
+        $this->assertFalse($this->tableHasViewAction());
+        $this->assertFalse($this->editPageHasViewAction());
     }
 
     public function test_saving_an_edit_lands_on_the_view_page(): void
@@ -122,25 +122,6 @@ class ViewPageTest extends TestCase
         $this->assertSame(TopbarMenuItemResource::getUrl('view', ['record' => $item]), $redirect);
     }
 
-    public function test_the_table_and_the_edit_page_offer_a_view_action(): void
-    {
-        $this->assertTrue($this->tableHasViewAction());
-        $this->assertTrue($this->editPageHasViewAction());
-    }
-
-    public function test_nothing_is_added_while_the_page_is_disabled(): void
-    {
-        config()->set('filament-topbar-menu.enable_view_page', false);
-
-        $this->assertFalse(TopbarMenuItemResource::hasViewPage());
-        $this->assertArrayNotHasKey('view', TopbarMenuItemResource::getPages());
-
-        // Not merely hidden: a ViewAction without a view route falls back to a
-        // modal, which is not the opt-out that disabling the page asks for.
-        $this->assertFalse($this->tableHasViewAction());
-        $this->assertFalse($this->editPageHasViewAction());
-    }
-
     public function test_saving_an_edit_stays_on_the_form_while_the_page_is_disabled(): void
     {
         config()->set('filament-topbar-menu.enable_view_page', false);
@@ -152,6 +133,31 @@ class ViewPageTest extends TestCase
 
         // Filament's default: null keeps the admin on the edit form.
         $this->assertNull((new ReflectionMethod($page, 'getRedirectUrl'))->invoke($page));
+    }
+
+    public function test_the_infolist_reports_a_route_item_the_way_the_topbar_resolves_it(): void
+    {
+        $item = TopbarMenuItem::create([
+            'label' => 'Broken',
+            'type' => TopbarMenuItem::TYPE_ROUTE,
+            'route' => 'no.such.route',
+            'route_parameters' => ['id' => 5],
+        ]);
+
+        $entries = $this->infolistEntries($item);
+
+        // A broken route name resolves to null on the render path too — the
+        // page is where an admin sees why the item vanished from the menu.
+        $this->assertNull($entries['resolved_url']->getState());
+
+        // getChildComponents() drops hidden entries, so absence is the
+        // assertion: a route item shows `route`, never `url`.
+        $this->assertArrayHasKey('route', $entries);
+        $this->assertArrayNotHasKey('url', $entries);
+
+        // The domain rule is URL-only, so the entry is hidden rather than
+        // reporting an invented "no" over whatever the record has stored.
+        $this->assertArrayNotHasKey('visibility_hide_on_current_domain', $entries);
     }
 
     public function test_the_infolist_shows_the_link_and_the_marker_the_topbar_uses(): void
@@ -171,43 +177,6 @@ class ViewPageTest extends TestCase
         // the menu and the items table resolve.
         $this->assertSame($item->resolveUrl(), $entries['resolved_url']->getState());
         $this->assertSame($item->displayIcon(), $entries['display_icon']->getState());
-    }
-
-    public function test_the_marker_reaches_the_rendered_page_as_an_image_or_an_svg(): void
-    {
-        // State alone proves nothing: IconEntry::toEmbeddedHtml() returns the
-        // placeholder before it ever calls ->icon(), which is exactly how the
-        // items table used to render an empty cell for every favicon-only item
-        // (fixed in 1.8.1). Only a real render proves the marker is on the page.
-        $favicon = TopbarMenuItem::create([
-            'label' => 'Docs',
-            'url' => 'https://docs.example.com',
-            'favicon_url' => 'https://docs.example.com/favicon.ico',
-        ]);
-
-        $this->assertStringContainsString(
-            '<img src="https://docs.example.com/favicon.ico"',
-            $this->renderedInfolist($favicon),
-        );
-
-        $heroicon = TopbarMenuItem::create([
-            'label' => 'Home',
-            'url' => 'https://home.example.com',
-            'icon' => 'heroicon-o-home',
-        ]);
-
-        $this->assertStringContainsString('<svg', $this->renderedInfolist($heroicon));
-
-        // A typo in the free-text icon field must not 500 the page: safeIconName
-        // resolves an unknown name to null, and the entry falls back to its
-        // placeholder.
-        $typo = TopbarMenuItem::create([
-            'label' => 'Typo',
-            'url' => 'https://typo.example.com',
-            'icon' => 'heroicon-o-definitely-not-an-icon',
-        ]);
-
-        $this->assertStringContainsString('fi-in-icon', $this->renderedInfolist($typo));
     }
 
     public function test_the_infolist_surfaces_a_role_restriction(): void
@@ -258,29 +227,84 @@ class ViewPageTest extends TestCase
         $this->assertArrayNotHasKey('visibility_roles', $this->infolistEntries($junk));
     }
 
-    public function test_the_infolist_reports_a_route_item_the_way_the_topbar_resolves_it(): void
+    public function test_the_marker_reaches_the_rendered_page_as_an_image_or_an_svg(): void
     {
-        $item = TopbarMenuItem::create([
-            'label' => 'Broken',
-            'type' => TopbarMenuItem::TYPE_ROUTE,
-            'route' => 'no.such.route',
-            'route_parameters' => ['id' => 5],
+        // State alone proves nothing: IconEntry::toEmbeddedHtml() returns the
+        // placeholder before it ever calls ->icon(), which is exactly how the
+        // items table used to render an empty cell for every favicon-only item
+        // (fixed in 1.8.1). Only a real render proves the marker is on the page.
+        $favicon = TopbarMenuItem::create([
+            'label' => 'Docs',
+            'url' => 'https://docs.example.com',
+            'favicon_url' => 'https://docs.example.com/favicon.ico',
         ]);
 
-        $entries = $this->infolistEntries($item);
+        $this->assertStringContainsString(
+            '<img src="https://docs.example.com/favicon.ico"',
+            $this->renderedInfolist($favicon),
+        );
 
-        // A broken route name resolves to null on the render path too — the
-        // page is where an admin sees why the item vanished from the menu.
-        $this->assertNull($entries['resolved_url']->getState());
+        $heroicon = TopbarMenuItem::create([
+            'label' => 'Home',
+            'url' => 'https://home.example.com',
+            'icon' => 'heroicon-o-home',
+        ]);
 
-        // getChildComponents() drops hidden entries, so absence is the
-        // assertion: a route item shows `route`, never `url`.
-        $this->assertArrayHasKey('route', $entries);
-        $this->assertArrayNotHasKey('url', $entries);
+        $this->assertStringContainsString('<svg', $this->renderedInfolist($heroicon));
 
-        // The domain rule is URL-only, so the entry is hidden rather than
-        // reporting an invented "no" over whatever the record has stored.
-        $this->assertArrayNotHasKey('visibility_hide_on_current_domain', $entries);
+        // A typo in the free-text icon field must not 500 the page: safeIconName
+        // resolves an unknown name to null, and the entry falls back to its
+        // placeholder.
+        $typo = TopbarMenuItem::create([
+            'label' => 'Typo',
+            'url' => 'https://typo.example.com',
+            'icon' => 'heroicon-o-definitely-not-an-icon',
+        ]);
+
+        $this->assertStringContainsString('fi-in-icon', $this->renderedInfolist($typo));
+    }
+
+    public function test_the_page_is_registered_during_boot_even_with_routes_cached(): void
+    {
+        // Laravel requires the cached route file from a `booted` callback, so
+        // while providers boot — exactly when Filament reads getPages() to
+        // register each page's Livewire component — the router is empty. Asking
+        // it then would strip the page off a healthy cached deploy and leave
+        // its cached route pointing at an unregistered component.
+        $this->app->instance('routes.cached', true);
+        $this->app['router']->setRoutes(new RouteCollection);
+
+        $booted = new ReflectionProperty($this->app, 'booted');
+        $booted->setValue($this->app, false);
+
+        try {
+            $this->assertTrue(TopbarMenuItemResource::hasViewPage());
+            $this->assertArrayHasKey('view', TopbarMenuItemResource::getPages());
+        } finally {
+            $booted->setValue($this->app, true);
+        }
+    }
+
+    public function test_the_page_is_routed_after_create_so_the_create_url_is_not_swallowed(): void
+    {
+        // No config set anywhere in this class: the page is part of the
+        // resource unless an application turns it off.
+        $this->assertTrue(TopbarMenuItemResource::hasViewPage());
+
+        $pages = TopbarMenuItemResource::getPages();
+
+        $this->assertArrayHasKey('view', $pages);
+
+        // `/{record}` matches `/create` as well, so the create page has to be
+        // registered first or it becomes unreachable.
+        $this->assertSame(['index', 'create', 'view', 'edit'], array_keys($pages));
+
+        $item = TopbarMenuItem::create(['label' => 'Docs', 'url' => 'https://docs.example.com']);
+
+        $this->assertSame(
+            "http://localhost/admin/topbar-menu-items/{$item->getKey()}",
+            TopbarMenuItemResource::getUrl('view', ['record' => $item]),
+        );
     }
 
     public function test_the_page_switches_itself_off_when_the_route_cache_predates_it(): void
@@ -310,49 +334,36 @@ class ViewPageTest extends TestCase
         $this->assertNull((new ReflectionMethod($page, 'getRedirectUrl'))->invoke($page));
     }
 
-    public function test_the_page_is_registered_during_boot_even_with_routes_cached(): void
+    public function test_the_table_and_the_edit_page_offer_a_view_action(): void
     {
-        // Laravel requires the cached route file from a `booted` callback, so
-        // while providers boot — exactly when Filament reads getPages() to
-        // register each page's Livewire component — the router is empty. Asking
-        // it then would strip the page off a healthy cached deploy and leave
-        // its cached route pointing at an unregistered component.
-        $this->app->instance('routes.cached', true);
-        $this->app['router']->setRoutes(new RouteCollection);
-
-        $booted = new ReflectionProperty($this->app, 'booted');
-        $booted->setValue($this->app, false);
-
-        try {
-            $this->assertTrue(TopbarMenuItemResource::hasViewPage());
-            $this->assertArrayHasKey('view', TopbarMenuItemResource::getPages());
-        } finally {
-            $booted->setValue($this->app, true);
-        }
+        $this->assertTrue($this->tableHasViewAction());
+        $this->assertTrue($this->editPageHasViewAction());
     }
 
-    public function test_a_cached_route_collection_that_has_the_page_keeps_it(): void
+    protected function editPageHasViewAction(): bool
     {
-        // The normal cached deploy: the route is in the cache, so nothing is
-        // degraded — the guard above must not punish every cached panel.
-        $this->app->instance('routes.cached', true);
+        $actions = (new ReflectionMethod(EditTopbarMenuItem::class, 'getHeaderActions'))
+            ->invoke(new EditTopbarMenuItem);
 
-        $this->assertTrue(TopbarMenuItemResource::hasViewPage());
-        $this->assertArrayHasKey('view', TopbarMenuItemResource::getPages());
+        return (bool) array_filter(
+            $actions,
+            fn ($action): bool => $action instanceof ViewAction,
+        );
     }
 
-    public function test_a_published_config_without_the_key_still_gets_the_page(): void
+    protected function getPackageProviders($app): array
     {
-        $config = config('filament-topbar-menu');
-
-        unset($config['enable_view_page']);
-
-        config()->set('filament-topbar-menu', $config);
-
-        // The upgrade path: a config file published before this key existed.
-        // The fallback has to match the packaged default, or updating the
-        // package would silently drop the page for every such install.
-        $this->assertTrue(TopbarMenuItemResource::hasViewPage());
+        return array_merge(parent::getPackageProviders($app), [
+            ActionsServiceProvider::class,
+            FormsServiceProvider::class,
+            InfolistsServiceProvider::class,
+            NotificationsServiceProvider::class,
+            SchemasServiceProvider::class,
+            TablesServiceProvider::class,
+            WidgetsServiceProvider::class,
+            FilamentServiceProvider::class,
+            TestPanelProvider::class,
+        ]);
     }
 
     /**
@@ -425,17 +436,6 @@ class ViewPageTest extends TestCase
 
         return (bool) array_filter(
             $table->getRecordActions(),
-            fn ($action): bool => $action instanceof ViewAction,
-        );
-    }
-
-    protected function editPageHasViewAction(): bool
-    {
-        $actions = (new ReflectionMethod(EditTopbarMenuItem::class, 'getHeaderActions'))
-            ->invoke(new EditTopbarMenuItem);
-
-        return (bool) array_filter(
-            $actions,
             fn ($action): bool => $action instanceof ViewAction,
         );
     }

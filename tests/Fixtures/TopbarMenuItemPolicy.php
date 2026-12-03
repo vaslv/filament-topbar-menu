@@ -26,25 +26,9 @@ class TopbarMenuItemPolicy
      */
     public const LOCKED = 'testing.topbar_menu_locked';
 
-    public function viewAny(Authenticatable $user): bool
-    {
-        return $this->allows('viewAny');
-    }
-
-    public function view(Authenticatable $user, TopbarMenuItem $record): bool
-    {
-        return $this->allows('view');
-    }
-
     public function create(Authenticatable $user): bool
     {
         return $this->allows('create');
-    }
-
-    public function update(Authenticatable $user, TopbarMenuItem $record): bool
-    {
-        return $this->allows('update')
-            && ! in_array($record->getKey(), (array) config(self::LOCKED, []), true);
     }
 
     public function delete(Authenticatable $user, TopbarMenuItem $record): bool
@@ -60,6 +44,22 @@ class TopbarMenuItemPolicy
     public function reorder(Authenticatable $user): bool
     {
         return $this->allows('reorder');
+    }
+
+    public function update(Authenticatable $user, TopbarMenuItem $record): bool
+    {
+        return $this->allows('update')
+            && ! in_array($record->getKey(), (array) config(self::LOCKED, []), true);
+    }
+
+    public function view(Authenticatable $user, TopbarMenuItem $record): bool
+    {
+        return $this->allows('view');
+    }
+
+    public function viewAny(Authenticatable $user): bool
+    {
+        return $this->allows('viewAny');
     }
 
     protected function allows(string $ability): bool

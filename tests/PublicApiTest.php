@@ -29,35 +29,6 @@ use Vaslv\FilamentTopbarMenu\TopbarMenuPlugin;
  */
 class PublicApiTest extends TestCase
 {
-    protected function getPackageProviders($app): array
-    {
-        return array_merge(parent::getPackageProviders($app), [
-            ActionsServiceProvider::class,
-            FormsServiceProvider::class,
-            InfolistsServiceProvider::class,
-            NotificationsServiceProvider::class,
-            SchemasServiceProvider::class,
-            TablesServiceProvider::class,
-            WidgetsServiceProvider::class,
-            FilamentServiceProvider::class,
-        ]);
-    }
-
-    public function test_the_facade_reaches_the_same_service_the_container_does(): void
-    {
-        $parent = TopbarMenuItem::create(['label' => 'Group', 'type' => 'url', 'url' => 'https://group.test']);
-        TopbarMenuItem::create(['label' => 'Child', 'type' => 'url', 'url' => 'https://child.test', 'parent_id' => $parent->id]);
-
-        $this->assertSame(app(TopbarMenu::class)->cacheKey(), TopbarMenuFacade::cacheKey());
-        $this->assertCount(1, TopbarMenuFacade::items());
-        $this->assertCount(1, TopbarMenuFacade::visibleItems());
-        $this->assertSame('Child', TopbarMenuFacade::items()->first()?->activeChildren->first()?->label);
-
-        TopbarMenuFacade::flushCache();
-
-        $this->assertCount(1, TopbarMenuFacade::items());
-    }
-
     public function test_the_facade_documents_the_methods_it_actually_forwards(): void
     {
         // The docblock on the facade is what a consumer's IDE reads. A method
@@ -83,6 +54,21 @@ class PublicApiTest extends TestCase
                 "The facade documents [{$method}], which TopbarMenu does not have.",
             );
         }
+    }
+
+    public function test_the_facade_reaches_the_same_service_the_container_does(): void
+    {
+        $parent = TopbarMenuItem::create(['label' => 'Group', 'type' => 'url', 'url' => 'https://group.test']);
+        TopbarMenuItem::create(['label' => 'Child', 'type' => 'url', 'url' => 'https://child.test', 'parent_id' => $parent->id]);
+
+        $this->assertSame(app(TopbarMenu::class)->cacheKey(), TopbarMenuFacade::cacheKey());
+        $this->assertCount(1, TopbarMenuFacade::items());
+        $this->assertCount(1, TopbarMenuFacade::visibleItems());
+        $this->assertSame('Child', TopbarMenuFacade::items()->first()?->activeChildren->first()?->label);
+
+        TopbarMenuFacade::flushCache();
+
+        $this->assertCount(1, TopbarMenuFacade::items());
     }
 
     public function test_the_plugin_places_the_resource_in_the_navigation_it_was_given(): void
@@ -120,5 +106,19 @@ class PublicApiTest extends TestCase
         // A second panel that renders the resource without registering the
         // plugin must not fatal on the plugin lookup.
         $this->assertNull(TopbarMenuItemResource::getNavigationGroup());
+    }
+
+    protected function getPackageProviders($app): array
+    {
+        return array_merge(parent::getPackageProviders($app), [
+            ActionsServiceProvider::class,
+            FormsServiceProvider::class,
+            InfolistsServiceProvider::class,
+            NotificationsServiceProvider::class,
+            SchemasServiceProvider::class,
+            TablesServiceProvider::class,
+            WidgetsServiceProvider::class,
+            FilamentServiceProvider::class,
+        ]);
     }
 }

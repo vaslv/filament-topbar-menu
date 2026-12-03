@@ -18,12 +18,16 @@ use Vaslv\FilamentTopbarMenu\TopbarMenu;
  */
 class RenderResilienceTest extends TestCase
 {
-    public function test_the_menu_renders_empty_when_the_table_is_missing(): void
+    public function test_flushing_the_cache_survives_a_store_that_is_down(): void
     {
-        Schema::drop('filament_topbar_menu_items');
+        $this->breakTheMenuCache();
 
-        $this->assertCount(0, app(TopbarMenu::class)->items());
-        $this->assertCount(0, app(TopbarMenu::class)->visibleItems());
+        // Every write through the package flushes the cache from a model event,
+        // so a store that is down would otherwise turn saving a menu item into
+        // a 500 as well.
+        app(TopbarMenu::class)->flushCache();
+
+        $this->assertNull(TopbarMenuItem::create(['label' => 'Home', 'url' => 'https://example.com'])->fresh()?->favicon_url);
     }
 
     #[Group('sqlite-fixture')]
@@ -41,6 +45,16 @@ class RenderResilienceTest extends TestCase
         TopbarMenuItem::create(['label' => 'Home', 'url' => 'https://example.com']);
 
         $this->assertCount(1, app(TopbarMenu::class)->items());
+    }
+
+    public function test_the_menu_renders_empty_when_the_cache_store_is_down(): void
+    {
+        TopbarMenuItem::create(['label' => 'Home', 'url' => 'https://example.com']);
+
+        $this->breakTheMenuCache();
+
+        // An outage of an OPTIONAL cache must not be an outage of the panel.
+        $this->assertCount(0, app(TopbarMenu::class)->items());
     }
 
     public function test_the_menu_renders_empty_when_the_connection_is_not_configured(): void
@@ -76,26 +90,12 @@ class RenderResilienceTest extends TestCase
         $this->assertCount(0, app(TopbarMenu::class)->items());
     }
 
-    public function test_the_menu_renders_empty_when_the_cache_store_is_down(): void
+    public function test_the_menu_renders_empty_when_the_table_is_missing(): void
     {
-        TopbarMenuItem::create(['label' => 'Home', 'url' => 'https://example.com']);
+        Schema::drop('filament_topbar_menu_items');
 
-        $this->breakTheMenuCache();
-
-        // An outage of an OPTIONAL cache must not be an outage of the panel.
         $this->assertCount(0, app(TopbarMenu::class)->items());
-    }
-
-    public function test_flushing_the_cache_survives_a_store_that_is_down(): void
-    {
-        $this->breakTheMenuCache();
-
-        // Every write through the package flushes the cache from a model event,
-        // so a store that is down would otherwise turn saving a menu item into
-        // a 500 as well.
-        app(TopbarMenu::class)->flushCache();
-
-        $this->assertNull(TopbarMenuItem::create(['label' => 'Home', 'url' => 'https://example.com'])->fresh()?->favicon_url);
+        $this->assertCount(0, app(TopbarMenu::class)->visibleItems());
     }
 
     /**

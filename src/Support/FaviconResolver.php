@@ -24,36 +24,6 @@ use Vaslv\FilamentTopbarMenu\Models\TopbarMenuItem;
 class FaviconResolver
 {
     /**
-     * Maximum number of redirects to follow. Each hop's target host is
-     * re-validated, so a public site cannot 302 the resolver onto an
-     * internal address.
-     */
-    protected const MAX_REDIRECTS = 3;
-
-    /**
-     * Hard cap on how many bytes of a response body are read into memory. A
-     * favicon is a few KB, and a page's icon <link> tags sit in its <head>, so
-     * this is ample for the markup that matters — the whole capped body is what
-     * gets scanned, and the cap is what stops a malicious host from OOM-ing the
-     * worker with a multi-gigabyte response.
-     */
-    protected const MAX_BODY_BYTES = 2 * 1024 * 1024;
-
-    /**
-     * How many `<link rel="icon">` candidates from one page are worth probing.
-     * Each probe is a full HTTP request (times MAX_REDIRECTS hops, times the
-     * configured timeout), and a hostile page can declare thousands of them —
-     * so the page does not get to decide how long the worker is busy or how
-     * many outbound requests it makes.
-     */
-    protected const MAX_ICON_CANDIDATES = 5;
-
-    /**
-     * Fallback for `favicon_resolution_timeout` — see the config file.
-     */
-    protected const DEFAULT_RESOLUTION_TIMEOUT = 20;
-
-    /**
      * The conventional icon file names, tried in this order inside each
      * candidate directory.
      *
@@ -77,6 +47,36 @@ class FaviconResolver
         'favicon.svg',
         'favicon.png',
     ];
+
+    /**
+     * Fallback for `favicon_resolution_timeout` — see the config file.
+     */
+    protected const DEFAULT_RESOLUTION_TIMEOUT = 20;
+
+    /**
+     * Hard cap on how many bytes of a response body are read into memory. A
+     * favicon is a few KB, and a page's icon <link> tags sit in its <head>, so
+     * this is ample for the markup that matters — the whole capped body is what
+     * gets scanned, and the cap is what stops a malicious host from OOM-ing the
+     * worker with a multi-gigabyte response.
+     */
+    protected const MAX_BODY_BYTES = 2 * 1024 * 1024;
+
+    /**
+     * How many `<link rel="icon">` candidates from one page are worth probing.
+     * Each probe is a full HTTP request (times MAX_REDIRECTS hops, times the
+     * configured timeout), and a hostile page can declare thousands of them —
+     * so the page does not get to decide how long the worker is busy or how
+     * many outbound requests it makes.
+     */
+    protected const MAX_ICON_CANDIDATES = 5;
+
+    /**
+     * Maximum number of redirects to follow. Each hop's target host is
+     * re-validated, so a public site cannot 302 the resolver onto an
+     * internal address.
+     */
+    protected const MAX_REDIRECTS = 3;
 
     /**
      * When the search running right now must stop, as a `microtime(true)`
@@ -128,6 +128,292 @@ class FaviconResolver
         });
 
         return $data;
+    }
+
+    /**
+     * Read one attribute out of a start tag, the way an HTML parser does:
+     * double-quoted, single-quoted or unquoted.
+     *
+     * The unquoted form is the reason this exists. `<link rel=icon
+     * href=/favicon.svg>` is valid HTML and is exactly what an HTML minifier
+     * emits — a pattern that insists on quotes sees no icon on such a page at
+     * all and silently falls through to guessing at file names.
+     *
+     * The name is matched with a `[\w-]` guard rather than `\b`, so `data-href`
+     * is not read as `href`.
+     *
+     * @return string|null Null when the tag carries no such attribute; the
+     *                     empty string when it carries an empty one.
+     */
+    protected function attributeValue(string $tag, string $attribute): ?string
+    {
+        $pattern = '/(?<![\w-])'.preg_quote($attribute, '/').'\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'=<>`]*))/i';
+
+        if (preg_match($pattern, $tag, $match, PREG_UNMATCHED_AS_NULL) !== 1) {
+            return null;
+        }
+
+        return $match[1] ?? $match[2] ?? $match[3] ?? '';
+    }
+
+    /**
+     * The conventional icon locations for a link: every name in
+     * CONVENTIONAL_FAVICON_NAMES under the directory the link points at, then
+     * the same names under the host root.
+     *
+     * A browser only ever asks for the root `favicon.ico` — it learns about
+     * anything else from the markup. That is not enough here: a single-page app
+     * declares its icon from JavaScript, so the server-rendered shell this
+     * resolver reads has no `<link>` at all, and the root of such a host is
+     * often an API that 404s. A Directus panel on `/admin` is the shape of it:
+     * nothing in the HTML, no root icon, and the real one sitting at
+     * `/admin/favicon.ico`.
+     *
+     * Directory before name, so a sub-path app's own icon still beats the
+     * site-wide one whatever format either is in.
+     *
+     * The last segment is treated as a file when it contains a dot, so
+     * `/docs/page.html` probes `/docs/`, not `/docs/page.html/`. When the two
+     * directories coincide (a link to the host root), each name is tried once.
+     *
+     * @return list<string>
+     */
+    protected function conventionalFaviconUrls(string $base, string $path): array
+    {
+        $directory = $path;
+
+        if (! str_ends_with($directory, '/')) {
+            $lastSegment = substr($directory, strrpos($directory, '/') + 1);
+
+            $directory = str_contains($lastSegment, '.')
+                ? substr($directory, 0, strrpos($directory, '/') + 1)
+                : $directory.'/';
+        }
+
+        $urls = [];
+
+        foreach ([$this->normalizePath($directory), '/'] as $candidateDirectory) {
+            foreach (self::CONVENTIONAL_FAVICON_NAMES as $name) {
+                $urls[] = $base.$candidateDirectory.$name;
+            }
+        }
+
+        return array_values(array_unique($urls));
+    }
+
+    /**
+     * The URL the document's own relative references resolve against: its
+     * `<base href>` when it declares a usable one, otherwise the URL that
+     * answered.
+     *
+     * A single-page app served from a sub-path is the case that needs this. Its
+     * shell sets `<base href="/admin/">` and then declares `href="favicon.ico"`,
+     * which means `/admin/favicon.ico` in a browser and `/favicon.ico` to anyone
+     * who ignores the tag — the site-wide icon that asking the page first exists
+     * to stop preferring.
+     *
+     * Only the first `<base>` counts, the way a browser reads it, and only an
+     * http(s) one with a host is honored: a `data:` or malformed base leaves the
+     * answering URL in place rather than producing candidates with no host for
+     * the SSRF check to judge. A base pointing at another host is honored — that
+     * is what a browser does — and every candidate built from it still goes
+     * through that check before a request is made.
+     */
+    protected function documentBaseUrl(string $html, string $finalUrl): string
+    {
+        if (! preg_match('/<base\b[^>]*>/i', $html, $match)) {
+            return $finalUrl;
+        }
+
+        $href = $this->attributeValue($match[0], 'href');
+
+        if (blank($href)) {
+            return $finalUrl;
+        }
+
+        $base = $this->makeAbsoluteUrl(html_entity_decode($href), $finalUrl);
+
+        if ($base === null) {
+            return $finalUrl;
+        }
+
+        $scheme = strtolower((string) parse_url($base, PHP_URL_SCHEME));
+
+        if (! in_array($scheme, ['http', 'https'], true) || blank(parse_url($base, PHP_URL_HOST))) {
+            return $finalUrl;
+        }
+
+        return $base;
+    }
+
+    /**
+     * Fetch a favicon candidate and return its bytes, or null when the URL does
+     * not answer with something that can be an icon.
+     *
+     * A missing `Content-Type` is accepted — plenty of static hosts omit it for
+     * `.ico` — but an HTML error page served with `200` is not, which is what
+     * the type check is really for: a single-page app answers its own 404 route
+     * with the app shell, and storing that as an icon would be a broken image on
+     * every panel page.
+     */
+    protected function fetchFavicon(string $url): ?string
+    {
+        $response = $this->request($url);
+
+        if ($response === null || ! $response->successful()) {
+            return null;
+        }
+
+        $body = $this->limitedBody($response);
+
+        if ($body === '') {
+            return null;
+        }
+
+        $contentType = strtolower($response->header('Content-Type'));
+
+        if ($contentType === '') {
+            return $body;
+        }
+
+        $isImage = str_contains($contentType, 'image')
+            || str_contains($contentType, 'icon')
+            || str_contains($contentType, 'octet-stream');
+
+        return $isImage ? $body : null;
+    }
+
+    /**
+     * Whether a host must not be fetched because it resolves to (or is) a
+     * private, loopback, link-local or otherwise reserved address — the classic
+     * SSRF targets, including the cloud metadata endpoint 169.254.169.254.
+     *
+     * A host NAME that does not resolve is left alone: the HTTP client uses the
+     * same system resolver, so it cannot reach an unresolvable name either, and
+     * blocking here would only break unknown/offline hosts without adding
+     * protection. That leniency must not extend to numeric literals, though —
+     * curl accepts hex/octal/dword/short spellings of an IPv4 address that
+     * filter_var() never recognizes and the system resolver recognizes only
+     * sometimes (on glibc `0177.0.0.1` resolves and is caught above, while
+     * `0x7f.0.0.1` resolves nowhere yet still reaches 127.0.0.1), so anything
+     * that is not shaped like a host name is refused here.
+     * Residual: a DNS-rebind between this check and the request is not defended
+     * against — accepted for a favicon resolver.
+     */
+    protected function hostIsBlocked(string $host): bool
+    {
+        $host = trim($host, '[]');
+
+        // An IPv6 literal, with or without a zone id (`fe80::1%25en0`). curl
+        // honours the zone and connects to the link-local address, while
+        // filter_var() refuses to parse the zone-qualified form at all — so
+        // validate the address part alone and refuse anything unparseable
+        // instead of letting it fall through to the host-name branch.
+        if (str_contains($host, ':')) {
+            $address = rawurldecode($host);
+            $address = strstr($address, '%', true) ?: $address;
+
+            return ! filter_var($address, FILTER_VALIDATE_IP) || ! $this->ipIsPublic($address);
+        }
+
+        if (filter_var($host, FILTER_VALIDATE_IP)) {
+            return ! $this->ipIsPublic($host);
+        }
+
+        $ips = $this->resolveHostIps($host);
+
+        if ($ips === []) {
+            return ! $this->looksLikeHostName($host);
+        }
+
+        foreach ($ips as $ip) {
+            if (! $this->ipIsPublic($ip)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * How much a `rel` value looks like the icon a browser shows in the tab,
+     * lower being better. This is the whole ordering: `rel="icon"` and its
+     * legacy `shortcut icon` spelling are what the page nominates as its tab
+     * icon; `apple-touch-icon` is a home-screen tile at 180×180; `mask-icon`
+     * and the rest are single-colour or platform-specific and worse still.
+     *
+     * Matched on whole `rel` tokens, the way a browser reads the attribute, so
+     * `apple-touch-icon` never counts as a plain `icon`.
+     */
+    protected function iconRelRank(string $rel): int
+    {
+        $tokens = preg_split('/\s+/', strtolower(trim($rel))) ?: [];
+
+        if (in_array('icon', $tokens, true)) {
+            return 0;
+        }
+
+        foreach ($tokens as $token) {
+            if (str_starts_with($token, 'apple-touch-icon')) {
+                return 1;
+            }
+        }
+
+        return 2;
+    }
+
+    protected function ipIsPublic(string $ip): bool
+    {
+        return filter_var(
+            $this->unwrapEmbeddedIpv4($ip),
+            FILTER_VALIDATE_IP,
+            FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE,
+        ) !== false;
+    }
+
+    /**
+     * Whether the search running right now has spent its budget.
+     */
+    protected function isOutOfTime(): bool
+    {
+        return $this->deadline !== null && microtime(true) >= $this->deadline;
+    }
+
+    /**
+     * Whether a resolved favicon URL is safe to persist and later render.
+     *
+     * The rule lives on the model, next to the embedded-favicon gate, because
+     * three places need it: this resolver on the way in, the import on an
+     * uploaded file, and displayIcon() on the way out. Three copies is how they
+     * drift — and they had: this one accepted `http:favicon.ico` (scheme, no
+     * host) that the import refused, and spelled the length bound as a literal
+     * 255 where the import used a named constant.
+     */
+    protected function isStorableFaviconUrl(string $url): bool
+    {
+        return TopbarMenuItem::isStorableFaviconUrl($url);
+    }
+
+    /**
+     * Read at most MAX_BODY_BYTES from the (streamed) response body, so a
+     * malicious host cannot exhaust memory with a huge response.
+     */
+    protected function limitedBody(Response $response): string
+    {
+        $stream = $response->toPsrResponse()->getBody();
+        $body = '';
+
+        while (! $stream->eof() && strlen($body) < self::MAX_BODY_BYTES) {
+            $chunk = $stream->read(self::MAX_BODY_BYTES - strlen($body));
+
+            if ($chunk === '') {
+                break;
+            }
+
+            $body .= $chunk;
+        }
+
+        return $body;
     }
 
     /**
@@ -204,304 +490,28 @@ class FaviconResolver
     }
 
     /**
-     * The wall-clock budget for resolving one item, in seconds. A value that is
-     * not a positive number falls back to the default rather than removing the
-     * bound, which is the one thing a misconfigured cap must not do.
+     * Whether a host is shaped like a DNS name rather than a numeric address
+     * literal. The test is the last label: a real host name ends in a letter-
+     * initial TLD, while every numeric spelling curl accepts — `0x7f.0.0.1`,
+     * `0177.0.0.1`, `2130706433`, `127.1` — ends in a digit-initial one.
+     *
+     * Unicode host names are folded to punycode first (`пример.рф` →
+     * `xn--e1afmkfd.xn--p1ai`), because the system resolver does not speak IDN
+     * while an IDN-capable curl does: without the fold, a perfectly real IDN
+     * site would be treated as a numeric literal and refused. Same flags as
+     * TopbarMenuItem's host matching (where the polyfill note lives).
      */
-    protected function resolutionTimeout(): float
+    protected function looksLikeHostName(string $host): bool
     {
-        $configured = config('filament-topbar-menu.favicon_resolution_timeout', self::DEFAULT_RESOLUTION_TIMEOUT);
+        $ascii = idn_to_ascii($host, IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46);
 
-        if (! is_numeric($configured) || (float) $configured <= 0) {
-            return (float) self::DEFAULT_RESOLUTION_TIMEOUT;
+        if (is_string($ascii) && $ascii !== '') {
+            $host = $ascii;
         }
 
-        return (float) $configured;
-    }
+        $labels = explode('.', rtrim($host, '.'));
 
-    /**
-     * Whether the search running right now has spent its budget.
-     */
-    protected function isOutOfTime(): bool
-    {
-        return $this->deadline !== null && microtime(true) >= $this->deadline;
-    }
-
-    /**
-     * The conventional icon locations for a link: every name in
-     * CONVENTIONAL_FAVICON_NAMES under the directory the link points at, then
-     * the same names under the host root.
-     *
-     * A browser only ever asks for the root `favicon.ico` — it learns about
-     * anything else from the markup. That is not enough here: a single-page app
-     * declares its icon from JavaScript, so the server-rendered shell this
-     * resolver reads has no `<link>` at all, and the root of such a host is
-     * often an API that 404s. A Directus panel on `/admin` is the shape of it:
-     * nothing in the HTML, no root icon, and the real one sitting at
-     * `/admin/favicon.ico`.
-     *
-     * Directory before name, so a sub-path app's own icon still beats the
-     * site-wide one whatever format either is in.
-     *
-     * The last segment is treated as a file when it contains a dot, so
-     * `/docs/page.html` probes `/docs/`, not `/docs/page.html/`. When the two
-     * directories coincide (a link to the host root), each name is tried once.
-     *
-     * @return list<string>
-     */
-    protected function conventionalFaviconUrls(string $base, string $path): array
-    {
-        $directory = $path;
-
-        if (! str_ends_with($directory, '/')) {
-            $lastSegment = substr($directory, strrpos($directory, '/') + 1);
-
-            $directory = str_contains($lastSegment, '.')
-                ? substr($directory, 0, strrpos($directory, '/') + 1)
-                : $directory.'/';
-        }
-
-        $urls = [];
-
-        foreach ([$this->normalizePath($directory), '/'] as $candidateDirectory) {
-            foreach (self::CONVENTIONAL_FAVICON_NAMES as $name) {
-                $urls[] = $base.$candidateDirectory.$name;
-            }
-        }
-
-        return array_values(array_unique($urls));
-    }
-
-    /**
-     * Fetch a favicon candidate and return its bytes, or null when the URL does
-     * not answer with something that can be an icon.
-     *
-     * A missing `Content-Type` is accepted — plenty of static hosts omit it for
-     * `.ico` — but an HTML error page served with `200` is not, which is what
-     * the type check is really for: a single-page app answers its own 404 route
-     * with the app shell, and storing that as an icon would be a broken image on
-     * every panel page.
-     */
-    protected function fetchFavicon(string $url): ?string
-    {
-        $response = $this->request($url);
-
-        if ($response === null || ! $response->successful()) {
-            return null;
-        }
-
-        $body = $this->limitedBody($response);
-
-        if ($body === '') {
-            return null;
-        }
-
-        $contentType = strtolower($response->header('Content-Type'));
-
-        if ($contentType === '') {
-            return $body;
-        }
-
-        $isImage = str_contains($contentType, 'image')
-            || str_contains($contentType, 'icon')
-            || str_contains($contentType, 'octet-stream');
-
-        return $isImage ? $body : null;
-    }
-
-    /**
-     * The icon the page declares, as its URL plus the bytes that answered
-     * there — see locate() for why the bytes come along.
-     *
-     * @param  Closure(string): bool|null  $accept  See locate().
-     * @return array{url: string, body: string}|null
-     */
-    protected function resolveFromHtml(string $pageUrl, ?Closure $accept = null): ?array
-    {
-        // Relative hrefs belong to the page that actually answered, not to the
-        // URL asked for: `https://host/docs` → 301 → `https://host/docs/` with
-        // href="favicon.png" means /docs/favicon.png, and resolving against the
-        // pre-redirect URL would silently pick the site-wide icon instead.
-        $finalUrl = $pageUrl;
-
-        $response = $this->request($pageUrl, $finalUrl);
-
-        if ($response === null || ! $response->successful()) {
-            return null;
-        }
-
-        $body = $this->limitedBody($response);
-
-        if (! preg_match_all('/<link\b[^>]*>/i', $body, $matches)) {
-            return null;
-        }
-
-        // A document may point its relative URLs somewhere else entirely, and
-        // the icon href is one of them.
-        $reference = $this->documentBaseUrl($body, $finalUrl);
-
-        $candidates = [];
-
-        foreach ($matches[0] as $tag) {
-            $rel = $this->attributeValue($tag, 'rel');
-
-            if ($rel === null || preg_match('/\bicon\b/i', $rel) !== 1) {
-                continue;
-            }
-
-            $href = $this->attributeValue($tag, 'href');
-
-            if (blank($href)) {
-                continue;
-            }
-
-            $candidate = $this->makeAbsoluteUrl(html_entity_decode($href), $reference);
-
-            if ($candidate === null) {
-                continue;
-            }
-
-            // Only ever persist a plain http(s) URL that is safe to drop into the
-            // panel's `<img src>` / CSS `url('…')` context (no quotes, angle
-            // brackets, control chars; within the column limit; no `data:` URIs).
-            // Skip anything else and keep looking.
-            if (! $this->isStorableFaviconUrl($candidate)) {
-                continue;
-            }
-
-            // Deduplicate before counting: a page repeating one href across
-            // several rel variants must not eat the probe budget. The best rank
-            // an href is declared with is the one it keeps.
-            $rank = $this->iconRelRank($rel);
-
-            $candidates[$candidate] = min($candidates[$candidate] ?? PHP_INT_MAX, $rank);
-
-            if (count($candidates) >= self::MAX_ICON_CANDIDATES) {
-                break;
-            }
-        }
-
-        // Rank before document order: a page commonly declares its
-        // apple-touch-icon first, and that one is a 180×180 home-screen tile,
-        // not the tab icon this package renders at ~16px. Taking it because it
-        // came first stores several times the bytes for a worse marker — and,
-        // when it is over the embed cap, loses to a real icon further down the
-        // list. asort keeps document order within a rank.
-        asort($candidates);
-
-        foreach (array_keys($candidates) as $candidate) {
-            if ($this->isOutOfTime()) {
-                break;
-            }
-
-            // The candidate must resolve to a real image, so a wrong href isn't
-            // saved as a silently-broken favicon.
-            $body = $this->fetchFavicon($candidate);
-
-            if ($body !== null && ($accept === null || $accept($body))) {
-                return ['url' => $candidate, 'body' => $body];
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * How much a `rel` value looks like the icon a browser shows in the tab,
-     * lower being better. This is the whole ordering: `rel="icon"` and its
-     * legacy `shortcut icon` spelling are what the page nominates as its tab
-     * icon; `apple-touch-icon` is a home-screen tile at 180×180; `mask-icon`
-     * and the rest are single-colour or platform-specific and worse still.
-     *
-     * Matched on whole `rel` tokens, the way a browser reads the attribute, so
-     * `apple-touch-icon` never counts as a plain `icon`.
-     */
-    protected function iconRelRank(string $rel): int
-    {
-        $tokens = preg_split('/\s+/', strtolower(trim($rel))) ?: [];
-
-        if (in_array('icon', $tokens, true)) {
-            return 0;
-        }
-
-        foreach ($tokens as $token) {
-            if (str_starts_with($token, 'apple-touch-icon')) {
-                return 1;
-            }
-        }
-
-        return 2;
-    }
-
-    /**
-     * Read one attribute out of a start tag, the way an HTML parser does:
-     * double-quoted, single-quoted or unquoted.
-     *
-     * The unquoted form is the reason this exists. `<link rel=icon
-     * href=/favicon.svg>` is valid HTML and is exactly what an HTML minifier
-     * emits — a pattern that insists on quotes sees no icon on such a page at
-     * all and silently falls through to guessing at file names.
-     *
-     * The name is matched with a `[\w-]` guard rather than `\b`, so `data-href`
-     * is not read as `href`.
-     *
-     * @return string|null Null when the tag carries no such attribute; the
-     *                     empty string when it carries an empty one.
-     */
-    protected function attributeValue(string $tag, string $attribute): ?string
-    {
-        $pattern = '/(?<![\w-])'.preg_quote($attribute, '/').'\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'=<>`]*))/i';
-
-        if (preg_match($pattern, $tag, $match, PREG_UNMATCHED_AS_NULL) !== 1) {
-            return null;
-        }
-
-        return $match[1] ?? $match[2] ?? $match[3] ?? '';
-    }
-
-    /**
-     * The URL the document's own relative references resolve against: its
-     * `<base href>` when it declares a usable one, otherwise the URL that
-     * answered.
-     *
-     * A single-page app served from a sub-path is the case that needs this. Its
-     * shell sets `<base href="/admin/">` and then declares `href="favicon.ico"`,
-     * which means `/admin/favicon.ico` in a browser and `/favicon.ico` to anyone
-     * who ignores the tag — the site-wide icon that asking the page first exists
-     * to stop preferring.
-     *
-     * Only the first `<base>` counts, the way a browser reads it, and only an
-     * http(s) one with a host is honored: a `data:` or malformed base leaves the
-     * answering URL in place rather than producing candidates with no host for
-     * the SSRF check to judge. A base pointing at another host is honored — that
-     * is what a browser does — and every candidate built from it still goes
-     * through that check before a request is made.
-     */
-    protected function documentBaseUrl(string $html, string $finalUrl): string
-    {
-        if (! preg_match('/<base\b[^>]*>/i', $html, $match)) {
-            return $finalUrl;
-        }
-
-        $href = $this->attributeValue($match[0], 'href');
-
-        if (blank($href)) {
-            return $finalUrl;
-        }
-
-        $base = $this->makeAbsoluteUrl(html_entity_decode($href), $finalUrl);
-
-        if ($base === null) {
-            return $finalUrl;
-        }
-
-        $scheme = strtolower((string) parse_url($base, PHP_URL_SCHEME));
-
-        if (! in_array($scheme, ['http', 'https'], true) || blank(parse_url($base, PHP_URL_HOST))) {
-            return $finalUrl;
-        }
-
-        return $base;
+        return preg_match('/^[a-z]/i', (string) end($labels)) === 1;
     }
 
     /**
@@ -576,19 +586,6 @@ class FaviconResolver
         $directory = substr($pagePath, 0, strrpos($pagePath, '/') + 1) ?: '/';
 
         return $authority.$this->normalizePath($directory.$path).$suffix;
-    }
-
-    /**
-     * Split a reference into its path and everything from the first `?` or `#`
-     * onwards, so only the path is put through normalizePath().
-     *
-     * @return array{string, string}
-     */
-    protected function splitReference(string $reference): array
-    {
-        $length = strcspn($reference, '?#');
-
-        return [substr($reference, 0, $length), substr($reference, $length)];
     }
 
     /**
@@ -708,89 +705,147 @@ class FaviconResolver
     }
 
     /**
-     * Whether a host must not be fetched because it resolves to (or is) a
-     * private, loopback, link-local or otherwise reserved address — the classic
-     * SSRF targets, including the cloud metadata endpoint 169.254.169.254.
-     *
-     * A host NAME that does not resolve is left alone: the HTTP client uses the
-     * same system resolver, so it cannot reach an unresolvable name either, and
-     * blocking here would only break unknown/offline hosts without adding
-     * protection. That leniency must not extend to numeric literals, though —
-     * curl accepts hex/octal/dword/short spellings of an IPv4 address that
-     * filter_var() never recognizes and the system resolver recognizes only
-     * sometimes (on glibc `0177.0.0.1` resolves and is caught above, while
-     * `0x7f.0.0.1` resolves nowhere yet still reaches 127.0.0.1), so anything
-     * that is not shaped like a host name is refused here.
-     * Residual: a DNS-rebind between this check and the request is not defended
-     * against — accepted for a favicon resolver.
+     * The wall-clock budget for resolving one item, in seconds. A value that is
+     * not a positive number falls back to the default rather than removing the
+     * bound, which is the one thing a misconfigured cap must not do.
      */
-    protected function hostIsBlocked(string $host): bool
+    protected function resolutionTimeout(): float
     {
-        $host = trim($host, '[]');
+        $configured = config('filament-topbar-menu.favicon_resolution_timeout', self::DEFAULT_RESOLUTION_TIMEOUT);
 
-        // An IPv6 literal, with or without a zone id (`fe80::1%25en0`). curl
-        // honours the zone and connects to the link-local address, while
-        // filter_var() refuses to parse the zone-qualified form at all — so
-        // validate the address part alone and refuse anything unparseable
-        // instead of letting it fall through to the host-name branch.
-        if (str_contains($host, ':')) {
-            $address = rawurldecode($host);
-            $address = strstr($address, '%', true) ?: $address;
-
-            return ! filter_var($address, FILTER_VALIDATE_IP) || ! $this->ipIsPublic($address);
+        if (! is_numeric($configured) || (float) $configured <= 0) {
+            return (float) self::DEFAULT_RESOLUTION_TIMEOUT;
         }
 
-        if (filter_var($host, FILTER_VALIDATE_IP)) {
-            return ! $this->ipIsPublic($host);
-        }
-
-        $ips = $this->resolveHostIps($host);
-
-        if ($ips === []) {
-            return ! $this->looksLikeHostName($host);
-        }
-
-        foreach ($ips as $ip) {
-            if (! $this->ipIsPublic($ip)) {
-                return true;
-            }
-        }
-
-        return false;
+        return (float) $configured;
     }
 
     /**
-     * Whether a host is shaped like a DNS name rather than a numeric address
-     * literal. The test is the last label: a real host name ends in a letter-
-     * initial TLD, while every numeric spelling curl accepts — `0x7f.0.0.1`,
-     * `0177.0.0.1`, `2130706433`, `127.1` — ends in a digit-initial one.
+     * The icon the page declares, as its URL plus the bytes that answered
+     * there — see locate() for why the bytes come along.
      *
-     * Unicode host names are folded to punycode first (`пример.рф` →
-     * `xn--e1afmkfd.xn--p1ai`), because the system resolver does not speak IDN
-     * while an IDN-capable curl does: without the fold, a perfectly real IDN
-     * site would be treated as a numeric literal and refused. Same flags as
-     * TopbarMenuItem's host matching (where the polyfill note lives).
+     * @param  Closure(string): bool|null  $accept  See locate().
+     * @return array{url: string, body: string}|null
      */
-    protected function looksLikeHostName(string $host): bool
+    protected function resolveFromHtml(string $pageUrl, ?Closure $accept = null): ?array
     {
-        $ascii = idn_to_ascii($host, IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46);
+        // Relative hrefs belong to the page that actually answered, not to the
+        // URL asked for: `https://host/docs` → 301 → `https://host/docs/` with
+        // href="favicon.png" means /docs/favicon.png, and resolving against the
+        // pre-redirect URL would silently pick the site-wide icon instead.
+        $finalUrl = $pageUrl;
 
-        if (is_string($ascii) && $ascii !== '') {
-            $host = $ascii;
+        $response = $this->request($pageUrl, $finalUrl);
+
+        if ($response === null || ! $response->successful()) {
+            return null;
         }
 
-        $labels = explode('.', rtrim($host, '.'));
+        $body = $this->limitedBody($response);
 
-        return preg_match('/^[a-z]/i', (string) end($labels)) === 1;
+        if (! preg_match_all('/<link\b[^>]*>/i', $body, $matches)) {
+            return null;
+        }
+
+        // A document may point its relative URLs somewhere else entirely, and
+        // the icon href is one of them.
+        $reference = $this->documentBaseUrl($body, $finalUrl);
+
+        $candidates = [];
+
+        foreach ($matches[0] as $tag) {
+            $rel = $this->attributeValue($tag, 'rel');
+
+            if ($rel === null || preg_match('/\bicon\b/i', $rel) !== 1) {
+                continue;
+            }
+
+            $href = $this->attributeValue($tag, 'href');
+
+            if (blank($href)) {
+                continue;
+            }
+
+            $candidate = $this->makeAbsoluteUrl(html_entity_decode($href), $reference);
+
+            if ($candidate === null) {
+                continue;
+            }
+
+            // Only ever persist a plain http(s) URL that is safe to drop into the
+            // panel's `<img src>` / CSS `url('…')` context (no quotes, angle
+            // brackets, control chars; within the column limit; no `data:` URIs).
+            // Skip anything else and keep looking.
+            if (! $this->isStorableFaviconUrl($candidate)) {
+                continue;
+            }
+
+            // Deduplicate before counting: a page repeating one href across
+            // several rel variants must not eat the probe budget. The best rank
+            // an href is declared with is the one it keeps.
+            $rank = $this->iconRelRank($rel);
+
+            $candidates[$candidate] = min($candidates[$candidate] ?? PHP_INT_MAX, $rank);
+
+            if (count($candidates) >= self::MAX_ICON_CANDIDATES) {
+                break;
+            }
+        }
+
+        // Rank before document order: a page commonly declares its
+        // apple-touch-icon first, and that one is a 180×180 home-screen tile,
+        // not the tab icon this package renders at ~16px. Taking it because it
+        // came first stores several times the bytes for a worse marker — and,
+        // when it is over the embed cap, loses to a real icon further down the
+        // list. asort keeps document order within a rank.
+        asort($candidates);
+
+        foreach (array_keys($candidates) as $candidate) {
+            if ($this->isOutOfTime()) {
+                break;
+            }
+
+            // The candidate must resolve to a real image, so a wrong href isn't
+            // saved as a silently-broken favicon.
+            $body = $this->fetchFavicon($candidate);
+
+            if ($body !== null && ($accept === null || $accept($body))) {
+                return ['url' => $candidate, 'body' => $body];
+            }
+        }
+
+        return null;
     }
 
-    protected function ipIsPublic(string $ip): bool
+    /**
+     * Resolve a host name to every IPv4/IPv6 address it points at.
+     *
+     * @return list<string>
+     */
+    protected function resolveHostIps(string $host): array
     {
-        return filter_var(
-            $this->unwrapEmbeddedIpv4($ip),
-            FILTER_VALIDATE_IP,
-            FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE,
-        ) !== false;
+        $ips = gethostbynamel($host) ?: [];
+
+        foreach (@dns_get_record($host, DNS_AAAA) ?: [] as $record) {
+            if (isset($record['ipv6']) && is_string($record['ipv6'])) {
+                $ips[] = $record['ipv6'];
+            }
+        }
+
+        return array_values(array_unique($ips));
+    }
+
+    /**
+     * Split a reference into its path and everything from the first `?` or `#`
+     * onwards, so only the path is put through normalizePath().
+     *
+     * @return array{string, string}
+     */
+    protected function splitReference(string $reference): array
+    {
+        $length = strcspn($reference, '?#');
+
+        return [substr($reference, 0, $length), substr($reference, $length)];
     }
 
     /**
@@ -833,60 +888,5 @@ class FaviconResolver
         }
 
         return $ip;
-    }
-
-    /**
-     * Resolve a host name to every IPv4/IPv6 address it points at.
-     *
-     * @return list<string>
-     */
-    protected function resolveHostIps(string $host): array
-    {
-        $ips = gethostbynamel($host) ?: [];
-
-        foreach (@dns_get_record($host, DNS_AAAA) ?: [] as $record) {
-            if (isset($record['ipv6']) && is_string($record['ipv6'])) {
-                $ips[] = $record['ipv6'];
-            }
-        }
-
-        return array_values(array_unique($ips));
-    }
-
-    /**
-     * Whether a resolved favicon URL is safe to persist and later render.
-     *
-     * The rule lives on the model, next to the embedded-favicon gate, because
-     * three places need it: this resolver on the way in, the import on an
-     * uploaded file, and displayIcon() on the way out. Three copies is how they
-     * drift — and they had: this one accepted `http:favicon.ico` (scheme, no
-     * host) that the import refused, and spelled the length bound as a literal
-     * 255 where the import used a named constant.
-     */
-    protected function isStorableFaviconUrl(string $url): bool
-    {
-        return TopbarMenuItem::isStorableFaviconUrl($url);
-    }
-
-    /**
-     * Read at most MAX_BODY_BYTES from the (streamed) response body, so a
-     * malicious host cannot exhaust memory with a huge response.
-     */
-    protected function limitedBody(Response $response): string
-    {
-        $stream = $response->toPsrResponse()->getBody();
-        $body = '';
-
-        while (! $stream->eof() && strlen($body) < self::MAX_BODY_BYTES) {
-            $chunk = $stream->read(self::MAX_BODY_BYTES - strlen($body));
-
-            if ($chunk === '') {
-                break;
-            }
-
-            $body .= $chunk;
-        }
-
-        return $body;
     }
 }

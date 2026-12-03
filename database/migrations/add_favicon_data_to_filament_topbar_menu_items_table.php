@@ -16,22 +16,6 @@ return new class extends Migration
      */
     public $withinTransaction = false;
 
-    public function up(): void
-    {
-        // The column definition lives in MenuTableSchema next to the rest of
-        // the table, so a menu created fresh by ensure() and one upgraded in
-        // place here cannot drift apart. addFaviconData() is idempotent and
-        // race-safe.
-        //
-        // Note the order: this package ships migrations with no timestamp
-        // prefix and Laravel sorts them by name, so `add_…` actually runs
-        // BEFORE `create_…`. On a fresh install this is therefore the no-op
-        // (no table yet) and the create migration that follows ships the
-        // column itself; on an existing install create is already recorded as
-        // ran, and this is the one that does the work.
-        (new MenuTableSchema)->addFaviconData();
-    }
-
     public function down(): void
     {
         // Same reasoning as the create migration's down(): a dedicated
@@ -60,5 +44,21 @@ return new class extends Migration
     public function getConnection(): ?string
     {
         return config('filament-topbar-menu.connection');
+    }
+
+    public function up(): void
+    {
+        // The column definition lives in MenuTableSchema next to the rest of
+        // the table, so a menu created fresh by ensure() and one upgraded in
+        // place here cannot drift apart. addFaviconData() is idempotent and
+        // race-safe.
+        //
+        // Note the order: this package ships migrations with no timestamp
+        // prefix and Laravel sorts them by name, so `add_…` actually runs
+        // BEFORE `create_…`. On a fresh install this is therefore the no-op
+        // (no table yet) and the create migration that follows ships the
+        // column itself; on an existing install create is already recorded as
+        // ran, and this is the one that does the work.
+        (new MenuTableSchema)->addFaviconData();
     }
 };

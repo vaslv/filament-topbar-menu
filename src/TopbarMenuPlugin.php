@@ -11,23 +11,23 @@ use Vaslv\FilamentTopbarMenu\Filament\Resources\TopbarMenuItemResource;
 
 class TopbarMenuPlugin implements Plugin
 {
-    protected bool $shouldRegisterResource = true;
+    protected ?string $mobileRenderHook = null;
 
     protected string $renderHook = PanelsRenderHook::TOPBAR_LOGO_AFTER;
-
-    protected bool $shouldRenderOnMobile = true;
-
-    protected bool $shouldRenderMobileInSidebar = false;
-
-    protected ?string $mobileRenderHook = null;
 
     protected string|UnitEnum|null $resourceNavigationGroup = null;
 
     protected ?int $resourceNavigationSort = null;
 
-    public static function make(): static
+    protected bool $shouldRegisterResource = true;
+
+    protected bool $shouldRenderMobileInSidebar = false;
+
+    protected bool $shouldRenderOnMobile = true;
+
+    public function boot(Panel $panel): void
     {
-        return app(static::class);
+        //
     }
 
     public static function get(): static
@@ -41,6 +41,60 @@ class TopbarMenuPlugin implements Plugin
     public function getId(): string
     {
         return 'filament-topbar-menu';
+    }
+
+    public function getResourceNavigationGroup(): string|UnitEnum|null
+    {
+        return $this->resourceNavigationGroup;
+    }
+
+    public function getResourceNavigationSort(): ?int
+    {
+        return $this->resourceNavigationSort;
+    }
+
+    public static function make(): static
+    {
+        return app(static::class);
+    }
+
+    /**
+     * Toggle the mobile copy of the menu, rendered as a slide-in panel behind
+     * its own topbar button because the desktop copy is hidden below `lg`. Turn
+     * it off for a panel that renders the menu somewhere visible on mobile
+     * already — e.g. one that moved the menu to its own render hook with
+     * renderHook().
+     */
+    public function mobile(bool $condition = true): static
+    {
+        $this->shouldRenderOnMobile = $condition;
+
+        return $this;
+    }
+
+    /**
+     * Render the mobile copy of the menu at a different panel render hook. An
+     * explicit hook wins over the one the mobile variant would pick.
+     */
+    public function mobileRenderHook(string $renderHook): static
+    {
+        $this->mobileRenderHook = $renderHook;
+
+        return $this;
+    }
+
+    /**
+     * Render the mobile copy inside the panel's own sidebar, below its
+     * navigation, instead of as a slide-in panel of its own. Worth it on a panel
+     * with a short navigation, where one list reads better than two menus; on a
+     * long one the menu ends up below every navigation item and has to be
+     * scrolled to.
+     */
+    public function mobileSidebar(bool $condition = true): static
+    {
+        $this->shouldRenderMobileInSidebar = $condition;
+
+        return $this;
     }
 
     public function register(Panel $panel): void
@@ -75,21 +129,13 @@ class TopbarMenuPlugin implements Plugin
     }
 
     /**
-     * Render one copy of the menu tree, filtered for the current user.
+     * Render the menu at a different panel render hook.
      */
-    protected function renderMenu(string $view): View
+    public function renderHook(string $renderHook): static
     {
-        $user = filament()->auth()->user();
+        $this->renderHook = $renderHook;
 
-        return view($view, [
-            'items' => app(TopbarMenu::class)->visibleItems($user),
-            'user' => $user,
-        ]);
-    }
-
-    public function boot(Panel $panel): void
-    {
-        //
+        return $this;
     }
 
     /**
@@ -103,51 +149,16 @@ class TopbarMenuPlugin implements Plugin
         return $this;
     }
 
-    /**
-     * Render the menu at a different panel render hook.
-     */
-    public function renderHook(string $renderHook): static
+    public function resourceNavigationGroup(string|UnitEnum|null $group): static
     {
-        $this->renderHook = $renderHook;
+        $this->resourceNavigationGroup = $group;
 
         return $this;
     }
 
-    /**
-     * Toggle the mobile copy of the menu, rendered as a slide-in panel behind
-     * its own topbar button because the desktop copy is hidden below `lg`. Turn
-     * it off for a panel that renders the menu somewhere visible on mobile
-     * already — e.g. one that moved the menu to its own render hook with
-     * renderHook().
-     */
-    public function mobile(bool $condition = true): static
+    public function resourceNavigationSort(?int $sort): static
     {
-        $this->shouldRenderOnMobile = $condition;
-
-        return $this;
-    }
-
-    /**
-     * Render the mobile copy inside the panel's own sidebar, below its
-     * navigation, instead of as a slide-in panel of its own. Worth it on a panel
-     * with a short navigation, where one list reads better than two menus; on a
-     * long one the menu ends up below every navigation item and has to be
-     * scrolled to.
-     */
-    public function mobileSidebar(bool $condition = true): static
-    {
-        $this->shouldRenderMobileInSidebar = $condition;
-
-        return $this;
-    }
-
-    /**
-     * Render the mobile copy of the menu at a different panel render hook. An
-     * explicit hook wins over the one the mobile variant would pick.
-     */
-    public function mobileRenderHook(string $renderHook): static
-    {
-        $this->mobileRenderHook = $renderHook;
+        $this->resourceNavigationSort = $sort;
 
         return $this;
     }
@@ -173,27 +184,16 @@ class TopbarMenuPlugin implements Plugin
             : 'filament-topbar-menu::mobile-menu';
     }
 
-    public function resourceNavigationGroup(string|UnitEnum|null $group): static
+    /**
+     * Render one copy of the menu tree, filtered for the current user.
+     */
+    protected function renderMenu(string $view): View
     {
-        $this->resourceNavigationGroup = $group;
+        $user = filament()->auth()->user();
 
-        return $this;
-    }
-
-    public function resourceNavigationSort(?int $sort): static
-    {
-        $this->resourceNavigationSort = $sort;
-
-        return $this;
-    }
-
-    public function getResourceNavigationGroup(): string|UnitEnum|null
-    {
-        return $this->resourceNavigationGroup;
-    }
-
-    public function getResourceNavigationSort(): ?int
-    {
-        return $this->resourceNavigationSort;
+        return view($view, [
+            'items' => app(TopbarMenu::class)->visibleItems($user),
+            'user' => $user,
+        ]);
     }
 }

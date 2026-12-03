@@ -15,15 +15,20 @@ abstract class TestCase extends Orchestra
 {
     use RefreshDatabase;
 
-    protected function getPackageProviders($app): array
+    /**
+     * A 1×1 PNG — the smallest input that is a real image to every sniffer.
+     * Shared here because five test classes embed favicons and all of them
+     * need real image bytes, not a string that merely claims to be one.
+     */
+    protected const PNG = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\x0dIDATx\xda c\xfc\x0f\x00\x02\x05\x01\x01\x84\xa9\x8c!\x00\x00\x00\x00IEND\xaeB`\x82";
+
+    /**
+     * Make the given URL the current request — the visibility and isActive
+     * logic read the request host/port/path through the container binding.
+     */
+    protected function bindRequest(string $url): void
     {
-        return [
-            LivewireServiceProvider::class,
-            BladeIconsServiceProvider::class,
-            BladeHeroiconsServiceProvider::class,
-            SupportServiceProvider::class,
-            TopbarMenuServiceProvider::class,
-        ];
+        $this->app->instance('request', Request::create($url));
     }
 
     protected function defineEnvironment($app): void
@@ -38,6 +43,46 @@ abstract class TestCase extends Orchestra
         $app['config']->set('database.default', env('TOPBAR_TEST_DB', 'testing'));
         $app['config']->set('cache.default', 'array');
         $app['config']->set('app.url', 'https://myapp.test');
+    }
+
+    protected function getPackageProviders($app): array
+    {
+        return [
+            LivewireServiceProvider::class,
+            BladeIconsServiceProvider::class,
+            BladeHeroiconsServiceProvider::class,
+            SupportServiceProvider::class,
+            TopbarMenuServiceProvider::class,
+        ];
+    }
+
+    /**
+     * A real 16×16 ICO wrapping a BMP — the format `favicon.ico` actually is,
+     * and the one the conventional probe tries first. PHP reports it as
+     * `image/vnd.microsoft.icon`, not `image/x-icon`.
+     */
+    protected static function ico(): string
+    {
+        $width = 16;
+        $height = 16;
+        $pixels = str_repeat("\x00\x00\xff\xff", $width * $height);
+        $mask = str_repeat("\x00", intdiv($width, 8) * $height);
+        $dib = pack('VVVvvVVVVVV', 40, $width, $height * 2, 1, 32, 0, strlen($pixels) + strlen($mask), 0, 0, 0, 0);
+        $image = $dib.$pixels.$mask;
+
+        return pack('vvv', 0, 1, 1)
+            .pack('CCCCvvVV', $width, $height, 0, 0, 1, 32, strlen($image), 22)
+            .$image;
+    }
+
+    /**
+     * Guard of the `pgsql` group, which the PostgreSQL leg selects.
+     */
+    protected function requiresPostgres(): void
+    {
+        if (config('database.connections.'.config('database.default').'.driver') !== 'pgsql') {
+            $this->fail('The pgsql group needs TOPBAR_TEST_DB=pgsql; exclude it with --exclude-group pgsql on other databases.');
+        }
     }
 
     /**
@@ -57,51 +102,6 @@ abstract class TestCase extends Orchestra
         if (config('database.default') !== 'testing') {
             $this->fail('The sqlite-fixture group needs the in-memory SQLite default connection; exclude it with --exclude-group sqlite-fixture on other databases.');
         }
-    }
-
-    /**
-     * Guard of the `pgsql` group, which the PostgreSQL leg selects.
-     */
-    protected function requiresPostgres(): void
-    {
-        if (config('database.connections.'.config('database.default').'.driver') !== 'pgsql') {
-            $this->fail('The pgsql group needs TOPBAR_TEST_DB=pgsql; exclude it with --exclude-group pgsql on other databases.');
-        }
-    }
-
-    /**
-     * Make the given URL the current request — the visibility and isActive
-     * logic read the request host/port/path through the container binding.
-     */
-    protected function bindRequest(string $url): void
-    {
-        $this->app->instance('request', Request::create($url));
-    }
-
-    /**
-     * A 1×1 PNG — the smallest input that is a real image to every sniffer.
-     * Shared here because five test classes embed favicons and all of them
-     * need real image bytes, not a string that merely claims to be one.
-     */
-    protected const PNG = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\x0dIDATx\xda c\xfc\x0f\x00\x02\x05\x01\x01\x84\xa9\x8c!\x00\x00\x00\x00IEND\xaeB`\x82";
-
-    /**
-     * A real 16×16 ICO wrapping a BMP — the format `favicon.ico` actually is,
-     * and the one the conventional probe tries first. PHP reports it as
-     * `image/vnd.microsoft.icon`, not `image/x-icon`.
-     */
-    protected static function ico(): string
-    {
-        $width = 16;
-        $height = 16;
-        $pixels = str_repeat("\x00\x00\xff\xff", $width * $height);
-        $mask = str_repeat("\x00", intdiv($width, 8) * $height);
-        $dib = pack('VVVvvVVVVVV', 40, $width, $height * 2, 1, 32, 0, strlen($pixels) + strlen($mask), 0, 0, 0, 0);
-        $image = $dib.$pixels.$mask;
-
-        return pack('vvv', 0, 1, 1)
-            .pack('CCCCvvVV', $width, $height, 0, 0, 1, 32, strlen($image), 22)
-            .$image;
     }
 
     /**

@@ -34,15 +34,37 @@ class TopbarMenuSeederTest extends TestCase
         $this->assertSame(TopbarMenuItem::TARGET_BLANK, $status->resolveTarget());
     }
 
-    public function test_the_roles_example_is_skipped_when_the_user_model_cannot_evaluate_roles(): void
+    public function test_reseeding_does_not_duplicate_items(): void
     {
-        // The testbench default user model has no hasAnyRole() method, so a
-        // role-restricted item would be hidden from everyone (fail closed) —
-        // a broken-looking demo. The seeder must leave it out.
+        $this->seed(TopbarMenuSeeder::class);
+        $count = TopbarMenuItem::query()->count();
+
+        $this->seed(TopbarMenuSeeder::class);
+
+        $this->assertSame($count, TopbarMenuItem::query()->count());
+    }
+
+    public function test_reseeding_without_roles_support_removes_the_roles_example(): void
+    {
+        config(['auth.providers.users.model' => RoleAwareUser::class]);
+        $this->seed(TopbarMenuSeeder::class);
+
+        config(['auth.providers.users.model' => null]);
         $this->seed(TopbarMenuSeeder::class);
 
         $this->assertNull(TopbarMenuItem::query()->where('label', 'Admin Tools')->first());
         $this->assertNull(TopbarMenuItem::query()->where('label', 'Telescope')->first());
+        $this->assertNull(TopbarMenuItem::query()->where('label', 'Horizon')->first());
+    }
+
+    public function test_the_menu_builds_from_seeded_data(): void
+    {
+        $this->seed(TopbarMenuSeeder::class);
+
+        $labels = app(TopbarMenu::class)->items()->pluck('label');
+
+        $this->assertContains('Documentation', $labels);
+        $this->assertNotContains('Old Link (inactive)', $labels);
     }
 
     public function test_the_roles_example_is_seeded_when_the_user_model_supports_roles(): void
@@ -63,36 +85,14 @@ class TopbarMenuSeederTest extends TestCase
         );
     }
 
-    public function test_reseeding_without_roles_support_removes_the_roles_example(): void
+    public function test_the_roles_example_is_skipped_when_the_user_model_cannot_evaluate_roles(): void
     {
-        config(['auth.providers.users.model' => RoleAwareUser::class]);
-        $this->seed(TopbarMenuSeeder::class);
-
-        config(['auth.providers.users.model' => null]);
+        // The testbench default user model has no hasAnyRole() method, so a
+        // role-restricted item would be hidden from everyone (fail closed) —
+        // a broken-looking demo. The seeder must leave it out.
         $this->seed(TopbarMenuSeeder::class);
 
         $this->assertNull(TopbarMenuItem::query()->where('label', 'Admin Tools')->first());
         $this->assertNull(TopbarMenuItem::query()->where('label', 'Telescope')->first());
-        $this->assertNull(TopbarMenuItem::query()->where('label', 'Horizon')->first());
-    }
-
-    public function test_reseeding_does_not_duplicate_items(): void
-    {
-        $this->seed(TopbarMenuSeeder::class);
-        $count = TopbarMenuItem::query()->count();
-
-        $this->seed(TopbarMenuSeeder::class);
-
-        $this->assertSame($count, TopbarMenuItem::query()->count());
-    }
-
-    public function test_the_menu_builds_from_seeded_data(): void
-    {
-        $this->seed(TopbarMenuSeeder::class);
-
-        $labels = app(TopbarMenu::class)->items()->pluck('label');
-
-        $this->assertContains('Documentation', $labels);
-        $this->assertNotContains('Old Link (inactive)', $labels);
     }
 }

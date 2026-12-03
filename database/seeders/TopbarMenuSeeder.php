@@ -118,20 +118,6 @@ class TopbarMenuSeeder extends Seeder
     }
 
     /**
-     * Whether the host app's user model can evaluate role restrictions. The
-     * package cannot assume a roles system exists — hasAnyRole() typically
-     * comes from spatie/laravel-permission.
-     */
-    protected function userModelSupportsRoles(): bool
-    {
-        $userModel = config('auth.providers.users.model');
-
-        return is_string($userModel)
-            && class_exists($userModel)
-            && method_exists($userModel, 'hasAnyRole');
-    }
-
-    /**
      * Remove a previously seeded roles example that the current app can no
      * longer evaluate. Matched by the exact seeded shape (root item labelled
      * "Admin Tools" restricted to the "admin" role) so a host app's own items
@@ -171,5 +157,19 @@ class TopbarMenuSeeder extends Seeder
         foreach ($children as $index => $child) {
             $this->seedItem($child, $item->id, $index * 10);
         }
+    }
+
+    /**
+     * Whether the host app's user model can evaluate role restrictions. The
+     * package cannot assume a roles system exists — hasAnyRole() typically
+     * comes from spatie/laravel-permission.
+     */
+    protected function userModelSupportsRoles(): bool
+    {
+        $userModel = config('auth.providers.users.model');
+
+        return is_string($userModel)
+            && class_exists($userModel)
+            && method_exists($userModel, 'hasAnyRole');
     }
 }

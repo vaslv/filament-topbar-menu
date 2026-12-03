@@ -20,16 +20,6 @@ return new class extends Migration
      */
     public $withinTransaction = false;
 
-    public function up(): void
-    {
-        // The schema lives in MenuTableSchema, shared with the create-table
-        // command: on installs switched to a dedicated connection later in
-        // life this migration is already recorded as ran, so the command is
-        // the supported way to create the table there. Both stay identical
-        // by construction. ensure() is idempotent and race-safe.
-        (new MenuTableSchema)->ensure();
-    }
-
     public function down(): void
     {
         // A dedicated connection is a shared resource: several apps may point
@@ -55,5 +45,15 @@ return new class extends Migration
     public function getConnection(): ?string
     {
         return config('filament-topbar-menu.connection');
+    }
+
+    public function up(): void
+    {
+        // The schema lives in MenuTableSchema, shared with the create-table
+        // command: on installs switched to a dedicated connection later in
+        // life this migration is already recorded as ran, so the command is
+        // the supported way to create the table there. Both stay identical
+        // by construction. ensure() is idempotent and race-safe.
+        (new MenuTableSchema)->ensure();
     }
 };

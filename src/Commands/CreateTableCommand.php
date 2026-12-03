@@ -23,11 +23,11 @@ use Vaslv\FilamentTopbarMenu\Support\MenuTransfer;
  */
 class CreateTableCommand extends Command
 {
+    protected $description = 'Create the topbar menu items table on the configured connection, regardless of recorded migration state';
+
     protected $signature = 'filament-topbar-menu:create-table
         {--copy-from-default : Copy the menu from the default connection when the dedicated menu is still empty}
         {--stored-timezone= : The zone the existing naive created_at/updated_at values were written in (default: filament-topbar-menu.stored_timezone, then app.timezone)}';
-
-    protected $description = 'Create the topbar menu items table on the configured connection, regardless of recorded migration state';
 
     public function handle(MenuTableSchema $schema): int
     {

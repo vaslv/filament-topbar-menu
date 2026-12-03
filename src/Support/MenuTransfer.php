@@ -27,20 +27,6 @@ class MenuTransfer
     public const PLUGIN = 'vaslv/filament-topbar-menu';
 
     /**
-     * String columns (label, url, route, icon, favicon_url) are VARCHAR(255).
-     * Reject over-length imported values up front rather than letting the
-     * database truncate them silently (MySQL non-strict) or throw a raw driver
-     * exception (MySQL strict) that the import action cannot report cleanly.
-     *
-     * `favicon_data` is exempt — it is a mediumText column holding an embedded
-     * image, bounded by `favicon_max_bytes` instead.
-     *
-     * Aliased to the model's constant rather than spelled again: the form, the
-     * schema and the favicon resolver all have to agree on this number.
-     */
-    protected const MAX_STRING_LENGTH = TopbarMenuItem::URL_MAX_LENGTH;
-
-    /**
      * A structural bound on the nesting an imported file may declare, so a
      * hostile one cannot recurse this class until the stack gives out. Not the
      * rendering depth: that is two levels (see menu.blade.php /
@@ -62,6 +48,49 @@ class MenuTransfer
      * connection, down with it.
      */
     protected const MAX_DEPTH = 10;
+
+    /**
+     * String columns (label, url, route, icon, favicon_url) are VARCHAR(255).
+     * Reject over-length imported values up front rather than letting the
+     * database truncate them silently (MySQL non-strict) or throw a raw driver
+     * exception (MySQL strict) that the import action cannot report cleanly.
+     *
+     * `favicon_data` is exempt — it is a mediumText column holding an embedded
+     * image, bounded by `favicon_max_bytes` instead.
+     *
+     * Aliased to the model's constant rather than spelled again: the form, the
+     * schema and the favicon resolver all have to agree on this number.
+     */
+    protected const MAX_STRING_LENGTH = TopbarMenuItem::URL_MAX_LENGTH;
+
+    /**
+     * Copy the app's local menu — the menu table on the default connection —
+     * onto the configured dedicated connection. The model resolves its
+     * connection from config at call time, so the export temporarily points
+     * the config at the default connection; the finally restores it even when
+     * the export throws, so a failure can never leave the whole package
+     * routed to the wrong database. Callers guard the preconditions (a
+     * dedicated connection is configured, its menu is empty, the source
+     * table exists) — see the create-table command and the list page.
+     *
+     * @return int The number of copied items.
+     *
+     * @throws InvalidArgumentException When a local row fails the import's validation.
+     */
+    public function copyFromDefaultConnection(): int
+    {
+        $dedicated = config('filament-topbar-menu.connection');
+
+        config(['filament-topbar-menu.connection' => null]);
+
+        try {
+            $payload = $this->export();
+        } finally {
+            config(['filament-topbar-menu.connection' => $dedicated]);
+        }
+
+        return $this->import($payload);
+    }
 
     /**
      * @return array<string, mixed>
@@ -132,32 +161,34 @@ class MenuTransfer
     }
 
     /**
-     * Copy the app's local menu — the menu table on the default connection —
-     * onto the configured dedicated connection. The model resolves its
-     * connection from config at call time, so the export temporarily points
-     * the config at the default connection; the finally restores it even when
-     * the export throws, so a failure can never leave the whole package
-     * routed to the wrong database. Callers guard the preconditions (a
-     * dedicated connection is configured, its menu is empty, the source
-     * table exists) — see the create-table command and the list page.
-     *
-     * @return int The number of copied items.
-     *
-     * @throws InvalidArgumentException When a local row fails the import's validation.
+     * @param  array<int, mixed>  $items
      */
-    public function copyFromDefaultConnection(): int
+    protected function createItems(array $items, ?int $parentId): int
     {
-        $dedicated = config('filament-topbar-menu.connection');
+        $created = 0;
 
-        config(['filament-topbar-menu.connection' => null]);
+        /** @var array<string, mixed> $item */
+        foreach ($items as $item) {
+            $record = TopbarMenuItem::query()->create([
+                'parent_id' => $parentId,
+                'label' => $item['label'],
+                'type' => $item['type'] ?? TopbarMenuItem::TYPE_URL,
+                'url' => $item['url'] ?? null,
+                'route' => $item['route'] ?? null,
+                'route_parameters' => $item['route_parameters'] ?? null,
+                'target' => $item['target'] ?? TopbarMenuItem::TARGET_SELF,
+                'icon' => $item['icon'] ?? null,
+                'favicon_url' => $item['favicon_url'] ?? null,
+                'favicon_data' => $item['favicon_data'] ?? null,
+                'is_active' => $item['is_active'] ?? true,
+                'sort' => $item['sort'] ?? 0,
+                'visibility' => $item['visibility'] ?? null,
+            ]);
 
-        try {
-            $payload = $this->export();
-        } finally {
-            config(['filament-topbar-menu.connection' => $dedicated]);
+            $created += 1 + $this->createItems(array_values($item['children'] ?? []), $record->id);
         }
 
-        return $this->import($payload);
+        return $created;
     }
 
     /**
@@ -383,36 +414,5 @@ class MenuTransfer
                 throw new InvalidArgumentException("[{$path}.roles] must be an array of strings.");
             }
         }
-    }
-
-    /**
-     * @param  array<int, mixed>  $items
-     */
-    protected function createItems(array $items, ?int $parentId): int
-    {
-        $created = 0;
-
-        /** @var array<string, mixed> $item */
-        foreach ($items as $item) {
-            $record = TopbarMenuItem::query()->create([
-                'parent_id' => $parentId,
-                'label' => $item['label'],
-                'type' => $item['type'] ?? TopbarMenuItem::TYPE_URL,
-                'url' => $item['url'] ?? null,
-                'route' => $item['route'] ?? null,
-                'route_parameters' => $item['route_parameters'] ?? null,
-                'target' => $item['target'] ?? TopbarMenuItem::TARGET_SELF,
-                'icon' => $item['icon'] ?? null,
-                'favicon_url' => $item['favicon_url'] ?? null,
-                'favicon_data' => $item['favicon_data'] ?? null,
-                'is_active' => $item['is_active'] ?? true,
-                'sort' => $item['sort'] ?? 0,
-                'visibility' => $item['visibility'] ?? null,
-            ]);
-
-            $created += 1 + $this->createItems(array_values($item['children'] ?? []), $record->id);
-        }
-
-        return $created;
     }
 }

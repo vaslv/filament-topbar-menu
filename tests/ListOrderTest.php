@@ -27,18 +27,32 @@ use Vaslv\FilamentTopbarMenu\Models\TopbarMenuItem;
  */
 class ListOrderTest extends TestCase
 {
-    protected function getPackageProviders($app): array
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function grammarProvider(): array
     {
-        return array_merge(parent::getPackageProviders($app), [
-            ActionsServiceProvider::class,
-            FormsServiceProvider::class,
-            InfolistsServiceProvider::class,
-            NotificationsServiceProvider::class,
-            SchemasServiceProvider::class,
-            TablesServiceProvider::class,
-            WidgetsServiceProvider::class,
-            FilamentServiceProvider::class,
-        ]);
+        return ['mysql' => ['mysql'], 'pgsql' => ['pgsql'], 'sqlite' => ['sqlite']];
+    }
+
+    public function test_a_third_level_row_stays_under_the_item_it_hangs_off(): void
+    {
+        $rootA = TopbarMenuItem::create(['label' => 'Root A', 'url' => 'https://a.example.com', 'sort' => 0]);
+        $rootB = TopbarMenuItem::create(['label' => 'Root B', 'url' => 'https://b.example.com', 'sort' => 5]);
+
+        $child = TopbarMenuItem::create(['label' => 'A-child', 'url' => 'https://c.example.com', 'sort' => 5, 'parent_id' => $rootA->id]);
+
+        TopbarMenuItem::create(['label' => 'A-grandchild', 'url' => 'https://d.example.com', 'sort' => 0, 'parent_id' => $child->id]);
+        TopbarMenuItem::create(['label' => 'B-child', 'url' => 'https://e.example.com', 'sort' => 0, 'parent_id' => $rootB->id]);
+
+        // The menu renders two levels, so a third one is a misconfiguration —
+        // and this table is where an admin finds those rows. Keyed by the
+        // immediate parent, A-grandchild would sort by A-child's `sort` of 5
+        // and land past Root B's whole group, at the bottom of the page.
+        $this->assertSame(
+            ['Root A', 'A-child', 'A-grandchild', 'Root B', 'B-child'],
+            $this->listedLabels(),
+        );
     }
 
     public function test_children_follow_their_parent_instead_of_the_flat_sort_column(): void
@@ -75,6 +89,26 @@ class ListOrderTest extends TestCase
         );
     }
 
+    public function test_switching_on_reordering_does_not_reshuffle_the_list(): void
+    {
+        $services = TopbarMenuItem::create(['label' => 'Services', 'url' => 'https://a.example.com', 'sort' => 0]);
+        TopbarMenuItem::create(['label' => 'Docs', 'url' => 'https://b.example.com', 'sort' => 10]);
+        TopbarMenuItem::create(['label' => 'Horizon', 'url' => 'https://c.example.com', 'sort' => 20, 'parent_id' => $services->id]);
+
+        // The two orders genuinely differ on this data — otherwise the
+        // assertion below would hold whether or not the page overrides
+        // Filament's reordering sort.
+        $this->assertNotSame(
+            TopbarMenuItem::query()->orderBy('sort')->pluck('label')->all(),
+            $this->listedLabels(),
+        );
+
+        // Filament orders a reordering table by the reorder column alone. Left
+        // at that, pressing the reorder button would rearrange the rows the
+        // admin is about to drag — so both views use the same order.
+        $this->assertSame($this->listedLabels(), $this->listedLabels(reordering: true));
+    }
+
     public function test_the_order_matches_the_menu_the_topbar_renders(): void
     {
         $services = TopbarMenuItem::create(['label' => 'Services', 'url' => 'https://a.example.com', 'sort' => 3]);
@@ -98,77 +132,6 @@ class ListOrderTest extends TestCase
         }
 
         $this->assertSame($expected, $this->listedLabels());
-    }
-
-    public function test_a_third_level_row_stays_under_the_item_it_hangs_off(): void
-    {
-        $rootA = TopbarMenuItem::create(['label' => 'Root A', 'url' => 'https://a.example.com', 'sort' => 0]);
-        $rootB = TopbarMenuItem::create(['label' => 'Root B', 'url' => 'https://b.example.com', 'sort' => 5]);
-
-        $child = TopbarMenuItem::create(['label' => 'A-child', 'url' => 'https://c.example.com', 'sort' => 5, 'parent_id' => $rootA->id]);
-
-        TopbarMenuItem::create(['label' => 'A-grandchild', 'url' => 'https://d.example.com', 'sort' => 0, 'parent_id' => $child->id]);
-        TopbarMenuItem::create(['label' => 'B-child', 'url' => 'https://e.example.com', 'sort' => 0, 'parent_id' => $rootB->id]);
-
-        // The menu renders two levels, so a third one is a misconfiguration —
-        // and this table is where an admin finds those rows. Keyed by the
-        // immediate parent, A-grandchild would sort by A-child's `sort` of 5
-        // and land past Root B's whole group, at the bottom of the page.
-        $this->assertSame(
-            ['Root A', 'A-child', 'A-grandchild', 'Root B', 'B-child'],
-            $this->listedLabels(),
-        );
-    }
-
-    public function test_switching_on_reordering_does_not_reshuffle_the_list(): void
-    {
-        $services = TopbarMenuItem::create(['label' => 'Services', 'url' => 'https://a.example.com', 'sort' => 0]);
-        TopbarMenuItem::create(['label' => 'Docs', 'url' => 'https://b.example.com', 'sort' => 10]);
-        TopbarMenuItem::create(['label' => 'Horizon', 'url' => 'https://c.example.com', 'sort' => 20, 'parent_id' => $services->id]);
-
-        // The two orders genuinely differ on this data — otherwise the
-        // assertion below would hold whether or not the page overrides
-        // Filament's reordering sort.
-        $this->assertNotSame(
-            TopbarMenuItem::query()->orderBy('sort')->pluck('label')->all(),
-            $this->listedLabels(),
-        );
-
-        // Filament orders a reordering table by the reorder column alone. Left
-        // at that, pressing the reorder button would rearrange the rows the
-        // admin is about to drag — so both views use the same order.
-        $this->assertSame($this->listedLabels(), $this->listedLabels(reordering: true));
-    }
-
-    /**
-     * The labels in the order the list page puts them in, taken from Filament's
-     * own sorting pass rather than from a query this test builds itself.
-     *
-     * @return list<string>
-     */
-    protected function listedLabels(bool $reordering = false): array
-    {
-        $page = new ListTopbarMenuItems;
-
-        (new ReflectionProperty($page, 'table'))->setValue(
-            $page,
-            TopbarMenuItemResource::table(Table::make($page)),
-        );
-
-        $page->isTableReordering = $reordering;
-
-        $query = (new ReflectionMethod($page, 'applySortingToTableQuery'))
-            ->invoke($page, TopbarMenuItem::query());
-
-        return $query->pluck('label')->all();
-    }
-
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function grammarProvider(): array
-    {
-        return ['mysql' => ['mysql'], 'pgsql' => ['pgsql'], 'sqlite' => ['sqlite']];
     }
 
     #[DataProvider('grammarProvider')]
@@ -207,5 +170,42 @@ class ListOrderTest extends TestCase
         // Quoting differs per grammar, so match the alias names themselves.
         $this->assertMatchesRegularExpression('/as .?parent.?/', $sql);
         $this->assertStringContainsString('topbar_menu_parent', $sql);
+    }
+
+    protected function getPackageProviders($app): array
+    {
+        return array_merge(parent::getPackageProviders($app), [
+            ActionsServiceProvider::class,
+            FormsServiceProvider::class,
+            InfolistsServiceProvider::class,
+            NotificationsServiceProvider::class,
+            SchemasServiceProvider::class,
+            TablesServiceProvider::class,
+            WidgetsServiceProvider::class,
+            FilamentServiceProvider::class,
+        ]);
+    }
+
+    /**
+     * The labels in the order the list page puts them in, taken from Filament's
+     * own sorting pass rather than from a query this test builds itself.
+     *
+     * @return list<string>
+     */
+    protected function listedLabels(bool $reordering = false): array
+    {
+        $page = new ListTopbarMenuItems;
+
+        (new ReflectionProperty($page, 'table'))->setValue(
+            $page,
+            TopbarMenuItemResource::table(Table::make($page)),
+        );
+
+        $page->isTableReordering = $reordering;
+
+        $query = (new ReflectionMethod($page, 'applySortingToTableQuery'))
+            ->invoke($page, TopbarMenuItem::query());
+
+        return $query->pluck('label')->all();
     }
 }

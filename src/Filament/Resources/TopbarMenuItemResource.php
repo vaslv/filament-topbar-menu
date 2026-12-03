@@ -51,55 +51,6 @@ class TopbarMenuItemResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-bars-3-bottom-left';
 
-    public static function getModelLabel(): string
-    {
-        return static::trans('labels.model');
-    }
-
-    public static function getPluralModelLabel(): string
-    {
-        return static::trans('labels.plural_model');
-    }
-
-    public static function getNavigationLabel(): string
-    {
-        return static::trans('labels.navigation');
-    }
-
-    public static function getNavigationGroup(): string|UnitEnum|null
-    {
-        return static::plugin()?->getResourceNavigationGroup() ?? parent::getNavigationGroup();
-    }
-
-    public static function getNavigationSort(): ?int
-    {
-        return static::plugin()?->getResourceNavigationSort() ?? parent::getNavigationSort();
-    }
-
-    /**
-     * Short helper for the package's translation namespace.
-     *
-     * @param  array<string, mixed>  $replace
-     */
-    protected static function trans(string $key, array $replace = []): string
-    {
-        return __("filament-topbar-menu::filament-topbar-menu.{$key}", $replace);
-    }
-
-    protected static function plugin(): ?TopbarMenuPlugin
-    {
-        $panel = filament()->getCurrentOrDefaultPanel();
-
-        if (! $panel?->hasPlugin('filament-topbar-menu')) {
-            return null;
-        }
-
-        /** @var TopbarMenuPlugin $plugin */
-        $plugin = $panel->getPlugin('filament-topbar-menu');
-
-        return $plugin;
-    }
-
     public static function form(Schema $schema): Schema
     {
         return $schema
@@ -453,6 +404,51 @@ class TopbarMenuItemResource extends Resource
             ]);
     }
 
+    public static function getModelLabel(): string
+    {
+        return static::trans('labels.model');
+    }
+
+    public static function getNavigationGroup(): string|UnitEnum|null
+    {
+        return static::plugin()?->getResourceNavigationGroup() ?? parent::getNavigationGroup();
+    }
+
+    public static function getNavigationLabel(): string
+    {
+        return static::trans('labels.navigation');
+    }
+
+    public static function getNavigationSort(): ?int
+    {
+        return static::plugin()?->getResourceNavigationSort() ?? parent::getNavigationSort();
+    }
+
+    public static function getPages(): array
+    {
+        $pages = [
+            'index' => Pages\ListTopbarMenuItems::route('/'),
+            'create' => Pages\CreateTopbarMenuItem::route('/create'),
+        ];
+
+        // Registered after `create` on purpose: `/{record}` would otherwise
+        // match `/create` first and swallow the create page. Filament reads
+        // this array to decide the post-save redirect and the View action's
+        // URL, so the whole feature hangs off this one conditional.
+        if (static::hasViewPage()) {
+            $pages['view'] = Pages\ViewTopbarMenuItem::route('/{record}');
+        }
+
+        $pages['edit'] = Pages\EditTopbarMenuItem::route('/{record}/edit');
+
+        return $pages;
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return static::trans('labels.plural_model');
+    }
+
     /**
      * Whether the read-only View page is part of the resource — on by default,
      * switched off with `filament-topbar-menu.enable_view_page` (the
@@ -493,137 +489,6 @@ class TopbarMenuItemResource extends Resource
             // package's own unit tests do): nothing can link anywhere anyway.
             return false;
         }
-    }
-
-    /**
-     * The role names a record is restricted to, keeping only values that can
-     * actually be shown and matched — `roles` is written by an import or
-     * directly on the record, so the column can hold anything.
-     *
-     * @return list<string>
-     */
-    protected static function rolesOf(TopbarMenuItem $record): array
-    {
-        return array_values(array_filter(
-            (array) ($record->visibility['roles'] ?? []),
-            fn (mixed $role): bool => is_string($role) && $role !== '',
-        ));
-    }
-
-    /**
-     * The embedded icon rendered at menu size, or a dash when the field holds
-     * nothing this package would render.
-     *
-     * The value is validated before it reaches the markup, not merely escaped:
-     * the same check displayIcon() applies, so the form preview cannot show an
-     * icon the topbar would refuse. Escaping stays on top of it because a
-     * preview is HTML this method builds by hand.
-     */
-    protected static function faviconDataPreview(mixed $value): HtmlString
-    {
-        if (! is_string($value) || ! TopbarMenuItem::isStorableFaviconData($value)) {
-            return new HtmlString('—');
-        }
-
-        return new HtmlString(
-            '<img src="'.e($value).'" alt="" class="h-8 w-8 rounded object-contain">',
-        );
-    }
-
-    /**
-     * Resolve favicon LINKS for the selected records and report how many were
-     * stored — and, separately, how many of them will not actually change what
-     * the topbar shows.
-     *
-     * That second count is the point: displayIcon() prefers an embedded icon
-     * over a link, so storing a link for an item that carries one succeeds and
-     * changes nothing visible. Reporting "5 resolved" while the menu stays put
-     * is the kind of silence an admin cannot debug, so the count says so.
-     *
-     * @param  Collection<int, TopbarMenuItem>  $records
-     */
-    protected static function resolveFaviconsFor(Collection $records): void
-    {
-        $resolver = app(FaviconResolver::class);
-        $resolved = 0;
-        $overridden = 0;
-        $skipped = 0;
-
-        $deadline = microtime(true) + static::bulkFaviconBudget();
-
-        foreach ($records as $record) {
-            // Every item is a page fetch plus up to eleven candidate probes,
-            // each bounded by `favicon_resolution_timeout` — and this runs
-            // inside a web request, synchronously, over a selection the admin
-            // chose. Left unbounded it is PHP's own execution limit that ends
-            // it, as a 500 with part of the selection already written and
-            // nothing said about the rest.
-            if (microtime(true) >= $deadline) {
-                $skipped++;
-
-                continue;
-            }
-
-            if ($record->type !== TopbarMenuItem::TYPE_URL || blank($record->url)) {
-                continue;
-            }
-
-            $favicon = $resolver->resolve($record->url);
-
-            if ($favicon === null) {
-                continue;
-            }
-
-            $record->forceFill(['favicon_url' => $favicon])->save();
-            $resolved++;
-
-            if (TopbarMenuItem::isStorableFaviconData($record->favicon_data)) {
-                $overridden++;
-            }
-        }
-
-        $notification = Notification::make()
-            ->title(static::trans('notifications.favicons_resolved', ['count' => $resolved]))
-            ->success();
-
-        $body = array_filter([
-            $overridden > 0 ? static::trans('notifications.favicons_overridden', ['count' => $overridden]) : null,
-            $skipped > 0 ? static::trans('notifications.favicons_stopped', ['count' => $skipped]) : null,
-        ]);
-
-        if ($body !== []) {
-            $notification->body(implode(' ', $body));
-        }
-
-        $notification->send();
-    }
-
-    /**
-     * How long the bulk favicon action may spend, in seconds.
-     *
-     * Derived from PHP's own execution limit rather than a config key of its
-     * own, because that limit is the thing this is racing: stopping a few
-     * seconds short of it turns "the request died mid-selection" into a report
-     * of what was done and what was not. A limit of 0 means the deployment set
-     * none, which is common on the CLI and does not make an admin's browser
-     * any more patient — so it is bounded anyway.
-     */
-    protected static function bulkFaviconBudget(): int
-    {
-        $limit = (int) ini_get('max_execution_time');
-
-        return $limit > 0 ? max(5, $limit - 5) : 30;
-    }
-
-    /**
-     * A byte count as an admin-readable size, for the message that explains a
-     * rejected upload.
-     */
-    protected static function formatBytes(int $bytes): string
-    {
-        return $bytes >= 1024
-            ? round($bytes / 1024).' KB'
-            : $bytes.' B';
     }
 
     public static function infolist(Schema $schema): Schema
@@ -938,23 +803,158 @@ class TopbarMenuItemResource extends Resource
             ]);
     }
 
-    public static function getPages(): array
+    /**
+     * How long the bulk favicon action may spend, in seconds.
+     *
+     * Derived from PHP's own execution limit rather than a config key of its
+     * own, because that limit is the thing this is racing: stopping a few
+     * seconds short of it turns "the request died mid-selection" into a report
+     * of what was done and what was not. A limit of 0 means the deployment set
+     * none, which is common on the CLI and does not make an admin's browser
+     * any more patient — so it is bounded anyway.
+     */
+    protected static function bulkFaviconBudget(): int
     {
-        $pages = [
-            'index' => Pages\ListTopbarMenuItems::route('/'),
-            'create' => Pages\CreateTopbarMenuItem::route('/create'),
-        ];
+        $limit = (int) ini_get('max_execution_time');
 
-        // Registered after `create` on purpose: `/{record}` would otherwise
-        // match `/create` first and swallow the create page. Filament reads
-        // this array to decide the post-save redirect and the View action's
-        // URL, so the whole feature hangs off this one conditional.
-        if (static::hasViewPage()) {
-            $pages['view'] = Pages\ViewTopbarMenuItem::route('/{record}');
+        return $limit > 0 ? max(5, $limit - 5) : 30;
+    }
+
+    /**
+     * The embedded icon rendered at menu size, or a dash when the field holds
+     * nothing this package would render.
+     *
+     * The value is validated before it reaches the markup, not merely escaped:
+     * the same check displayIcon() applies, so the form preview cannot show an
+     * icon the topbar would refuse. Escaping stays on top of it because a
+     * preview is HTML this method builds by hand.
+     */
+    protected static function faviconDataPreview(mixed $value): HtmlString
+    {
+        if (! is_string($value) || ! TopbarMenuItem::isStorableFaviconData($value)) {
+            return new HtmlString('—');
         }
 
-        $pages['edit'] = Pages\EditTopbarMenuItem::route('/{record}/edit');
+        return new HtmlString(
+            '<img src="'.e($value).'" alt="" class="h-8 w-8 rounded object-contain">',
+        );
+    }
 
-        return $pages;
+    /**
+     * A byte count as an admin-readable size, for the message that explains a
+     * rejected upload.
+     */
+    protected static function formatBytes(int $bytes): string
+    {
+        return $bytes >= 1024
+            ? round($bytes / 1024).' KB'
+            : $bytes.' B';
+    }
+
+    protected static function plugin(): ?TopbarMenuPlugin
+    {
+        $panel = filament()->getCurrentOrDefaultPanel();
+
+        if (! $panel?->hasPlugin('filament-topbar-menu')) {
+            return null;
+        }
+
+        /** @var TopbarMenuPlugin $plugin */
+        $plugin = $panel->getPlugin('filament-topbar-menu');
+
+        return $plugin;
+    }
+
+    /**
+     * Resolve favicon LINKS for the selected records and report how many were
+     * stored — and, separately, how many of them will not actually change what
+     * the topbar shows.
+     *
+     * That second count is the point: displayIcon() prefers an embedded icon
+     * over a link, so storing a link for an item that carries one succeeds and
+     * changes nothing visible. Reporting "5 resolved" while the menu stays put
+     * is the kind of silence an admin cannot debug, so the count says so.
+     *
+     * @param  Collection<int, TopbarMenuItem>  $records
+     */
+    protected static function resolveFaviconsFor(Collection $records): void
+    {
+        $resolver = app(FaviconResolver::class);
+        $resolved = 0;
+        $overridden = 0;
+        $skipped = 0;
+
+        $deadline = microtime(true) + static::bulkFaviconBudget();
+
+        foreach ($records as $record) {
+            // Every item is a page fetch plus up to eleven candidate probes,
+            // each bounded by `favicon_resolution_timeout` — and this runs
+            // inside a web request, synchronously, over a selection the admin
+            // chose. Left unbounded it is PHP's own execution limit that ends
+            // it, as a 500 with part of the selection already written and
+            // nothing said about the rest.
+            if (microtime(true) >= $deadline) {
+                $skipped++;
+
+                continue;
+            }
+
+            if ($record->type !== TopbarMenuItem::TYPE_URL || blank($record->url)) {
+                continue;
+            }
+
+            $favicon = $resolver->resolve($record->url);
+
+            if ($favicon === null) {
+                continue;
+            }
+
+            $record->forceFill(['favicon_url' => $favicon])->save();
+            $resolved++;
+
+            if (TopbarMenuItem::isStorableFaviconData($record->favicon_data)) {
+                $overridden++;
+            }
+        }
+
+        $notification = Notification::make()
+            ->title(static::trans('notifications.favicons_resolved', ['count' => $resolved]))
+            ->success();
+
+        $body = array_filter([
+            $overridden > 0 ? static::trans('notifications.favicons_overridden', ['count' => $overridden]) : null,
+            $skipped > 0 ? static::trans('notifications.favicons_stopped', ['count' => $skipped]) : null,
+        ]);
+
+        if ($body !== []) {
+            $notification->body(implode(' ', $body));
+        }
+
+        $notification->send();
+    }
+
+    /**
+     * The role names a record is restricted to, keeping only values that can
+     * actually be shown and matched — `roles` is written by an import or
+     * directly on the record, so the column can hold anything.
+     *
+     * @return list<string>
+     */
+    protected static function rolesOf(TopbarMenuItem $record): array
+    {
+        return array_values(array_filter(
+            (array) ($record->visibility['roles'] ?? []),
+            fn (mixed $role): bool => is_string($role) && $role !== '',
+        ));
+    }
+
+    /**
+     * Short helper for the package's translation namespace.
+     *
+     * @param  array<string, mixed>  $replace
+     */
+    protected static function trans(string $key, array $replace = []): string
+    {
+        return __("filament-topbar-menu::filament-topbar-menu.{$key}", $replace);
     }
 }
