@@ -7,7 +7,6 @@ namespace Vaslv\FilamentTopbarMenu;
 use Filament\Contracts\Plugin;
 use Filament\Panel;
 use Filament\View\PanelsRenderHook;
-use Illuminate\Contracts\View\Factory as ViewFactory;
 use Illuminate\Contracts\View\View;
 use LogicException;
 use UnitEnum;
@@ -190,6 +189,9 @@ class TopbarMenuPlugin implements Plugin
             : PanelsRenderHook::TOPBAR_START);
     }
 
+    /**
+     * @return view-string
+     */
     protected function getMobileView(): string
     {
         return $this->shouldRenderMobileInSidebar
@@ -198,15 +200,15 @@ class TopbarMenuPlugin implements Plugin
     }
 
     /**
-     * Render one copy of the menu tree, filtered for the current user. The
-     * factory rather than view(): Larastan types view() as taking a view it
-     * can find, and the package's namespaced views are registered at boot.
+     * Render one copy of the menu tree, filtered for the current user.
+     *
+     * @param  view-string  $view
      */
     protected function renderMenu(string $view): View
     {
         $user = filament()->auth()->user();
 
-        return app(ViewFactory::class)->make($view, [
+        return view($view, [
             'items' => app(TopbarMenu::class)->visibleItems($user),
             'user' => $user,
         ]);

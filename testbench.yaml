@@ -1,0 +1,5 @@
+# Read by Larastan (through Testbench) when it boots an application to analyse
+# against: with the package's provider registered, the namespaced views and the
+# merged config exist, so view names are checked instead of guessed.
+providers:
+  - Vaslv\FilamentTopbarMenu\TopbarMenuServiceProvider
