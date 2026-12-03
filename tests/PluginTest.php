@@ -985,8 +985,11 @@ class PluginTest extends TestCase
 
         Filament::setCurrentPanel($panel);
 
-        $hooks = (new ReflectionProperty($panel, 'renderHooks'))->getValue($panel);
-        $render = $hooks[PanelsRenderHook::TOPBAR_LOGO_AFTER][null][0];
+        $hooks = (new ReflectionProperty($panel, 'renderHooks'))->getValue($panel)[PanelsRenderHook::TOPBAR_LOGO_AFTER];
+        // A private property whose shape Filament changed in 5.12: a list of
+        // ['hook' => …, 'scopes' => …] since then, closures keyed by scope
+        // ('' for none) before — and the --prefer-lowest leg runs the latter.
+        $render = $hooks[0]['hook'] ?? $hooks[''][0];
 
         // renderMenu() reads `filament()->auth()->user()` — the one line that
         // turns "which user" into an answer, and the one nothing reached
