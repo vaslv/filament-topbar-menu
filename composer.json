@@ -25,7 +25,8 @@
         "larastan/larastan": "^3.0",
         "laravel/pint": "^1.18",
         "orchestra/testbench": "^10.0|^11.0",
-        "phpunit/phpunit": "^11.5|^12.0"
+        "phpunit/phpunit": "^11.5|^12.0",
+        "vaslv/composer-release": "^0.3"
     },
     "suggest": {
         "ext-intl": "Native IDN conversion for internationalized domains; without it the symfony/polyfill-intl-idn that Laravel installs is used."
@@ -62,7 +63,8 @@
     "config": {
         "sort-packages": true,
         "allow-plugins": {
-            "composer/package-versions-deprecated": true
+            "composer/package-versions-deprecated": true,
+            "vaslv/composer-release": true
         }
     },
     "minimum-stability": "stable",

@@ -58,8 +58,9 @@ Composer reads both spellings as one version. Sequence every release as:
    being tagged (e.g. `## [1.6.0]`) — **the tag name must appear in
    CHANGELOG.md before anything is pushed**. Update README if needed.
 2. Commit the docs (or amend them into the release commit).
-3. `git push`, wait for green CI, then `git tag -a X.Y.Z -m "Release X.Y.Z"`
-   and push the tag.
+3. `git push`, wait for green CI (every leg, `--prefer-lowest` included), then
+   tag with `composer release` (from `vaslv/composer-release`; once per clone:
+   `git config release.tagMessage 'Release {tag}'`) and push the tag.
 
 Never push a release whose changelog still says `Unreleased`, and never create
 a new tag just to fix docs — a docs commit on `main` is enough.
