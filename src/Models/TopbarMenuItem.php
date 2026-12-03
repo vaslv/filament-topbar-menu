@@ -1142,9 +1142,9 @@ class TopbarMenuItem extends Model
      */
     protected static function sniffImageType(string $bytes): ?string
     {
-        // getimagesizefromstring() covers the raster formats portably (it reads
-        // the header only) and, unlike finfo, needs no extension beyond GD's
-        // presence-independent parser.
+        // getimagesizefromstring() covers the raster formats portably: it reads
+        // the header only and lives in ext/standard, so unlike finfo it needs no
+        // extension at all.
         $size = @getimagesizefromstring($bytes);
 
         if (is_array($size)) {
@@ -1155,10 +1155,11 @@ class TopbarMenuItem extends Model
             }
         }
 
-        // Container signatures for the formats getimagesizefromstring() may not
-        // read: it has no AVIF parser at all, and it reports a WebP only when it
-        // can read the dimensions, so a variant it does not know falls through
-        // to here. RIFF….WEBP, and an ISO-BMFF box whose brand is `avif`.
+        // Container signatures for files getimagesizefromstring() recognises
+        // only when it can read their dimensions: AVIF (detected since PHP 8.1,
+        // but not every encoder's box layout) and WebP variants it does not
+        // know fall through to here. RIFF….WEBP, and an ISO-BMFF box whose
+        // brand is `avif`.
         if (str_starts_with($bytes, 'RIFF') && substr($bytes, 8, 4) === 'WEBP') {
             return 'image/webp';
         }

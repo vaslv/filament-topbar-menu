@@ -241,10 +241,12 @@ class MenuTransfer
      * Import is a trust boundary: the file is untrusted third-party input the
      * form's own validation never touched, yet its values flow straight into
      * the topbar rendered on every panel page. So this repeats the guarantees
-     * the form and FaviconResolver enforce — an `url`/`favicon_url` must be a
-     * plain http(s) link (blocking `javascript:`/`data:` hrefs and attribute or
-     * CSS-`url()` breakouts), `route_parameters` must be scalar, and `visibility` must be
-     * well-shaped — rather than trusting the file to be well-formed.
+     * the form and FaviconResolver enforce — `url` must pass isRenderableUrl()
+     * (relative, or http/https/mailto/tel: no `javascript:`/`data:` hrefs),
+     * `favicon_url` must be an absolute http(s) URL free of attribute or
+     * CSS-`url()` breakouts, `route_parameters` must be scalar, and
+     * `visibility` must be well-shaped — rather than trusting the file to be
+     * well-formed.
      *
      * @param  array<int, mixed>  $items
      *

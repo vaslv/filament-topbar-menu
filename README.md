@@ -339,11 +339,15 @@ menu between installs (e.g. staging → production) or keeping it as a backup.
   deletes or half-imports anything.
 
 Because the file is untrusted input, import re-applies the same guards as the
-form: the `url` and `favicon_url` fields must be plain `http(s)` links (a
-`javascript:` or `data:` link is rejected there, never rendered into the topbar),
-an embedded `favicon_data` must be a base64 `data:` URI of a whitelisted image
-type within `favicon_max_bytes`, route parameters must be scalar, visibility
-rules must be well-shaped, and the tree may be at most two levels deep. Export is gated behind the resource's *viewAny* permission and import
+form: `url` must be a link the topbar can render — relative (`/horizon`) or
+`http`, `https`, `mailto` or `tel` (a `javascript:` or `data:` link is rejected
+there, never rendered into the topbar) — and `favicon_url` an absolute `http(s)`
+URL with a host; an embedded `favicon_data` must be a base64 `data:` URI of a
+whitelisted image type within `favicon_max_bytes`, route parameters must be
+scalar, `sort` must fit the 32-bit column, visibility rules must be well-shaped
+(and not both `auth` and `guest`), and nesting is capped at ten levels — beyond
+the two the topbar renders, so a file this package exported always imports
+back. Export is gated behind the resource's *viewAny* permission and import
 behind *create*; the replace option only appears for users the *deleteAny* policy
 allows.
 
@@ -354,8 +358,8 @@ export format version is unchanged. Values are copied verbatim, though, so an
 absolute `url` still points at the source environment's host and a `route` name
 that does not exist in the target application resolves to nothing (the item is
 skipped at render time). A relative `url` such as `/horizon` — what the demo
-seeder writes — is not portable at all: the import requires a full `http(s)` URL
-with a host and rejects the whole file if one is missing.
+seeder writes — imports as is and resolves against whatever host the target
+panel runs on.
 
 ## Favicons
 

@@ -43,8 +43,8 @@ return new class extends Migration
         // stored values as wall time in `filament-topbar-menu.stored_timezone`
         // (default: `app.timezone`). Columns already `timestamptz` are left
         // alone, so this is a no-op on a fresh install (the create migration
-        // ships `timestamptz`; by name this one even runs first, against no
-        // table), on a table an app converted itself, and for every app but the
+        // ships `timestamptz`; by name this one even runs before it, against
+        // no table), on a table an app converted itself, and for every app but the
         // first one sharing a menu database. MySQL and SQLite: no-op.
         (new MenuTableSchema)->convertTimestampsToTz();
     }
