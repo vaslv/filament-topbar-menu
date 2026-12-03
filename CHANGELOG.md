@@ -52,6 +52,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `storedTimezone()`**, and the
   `command.timestamps_converted` translation key in all 13 languages.
 
+### Security
+
+- **The favicon resolver's SSRF guard refuses every non-global address range,
+  not only the ones `filter_var()` flags.** Its private/reserved flags accept
+  carrier-grade NAT `100.64.0.0/10` — where Alibaba Cloud serves instance
+  metadata at `100.100.100.200` — the benchmarking, documentation and IETF
+  ranges, multicast, and the 6to4, local-use NAT64 and Teredo prefixes that
+  wrap an arbitrary IPv4 address. A link (or a redirect hop) to any of them is
+  now refused like `169.254.169.254` already was.
+
 ### Fixed
 
 - **The README no longer claims internationalized domains degrade without

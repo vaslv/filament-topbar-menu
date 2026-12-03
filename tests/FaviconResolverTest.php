@@ -5,11 +5,38 @@ declare(strict_types=1);
 namespace Vaslv\FilamentTopbarMenu\Tests;
 
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 use Vaslv\FilamentTopbarMenu\Support\FaviconResolver;
 
 class FaviconResolverTest extends TestCase
 {
+    /**
+     * Special-purpose ranges filter_var()'s private/reserved flags let through.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function nonGlobalAddresses(): array
+    {
+        return [
+            'carrier-grade NAT, Alibaba Cloud metadata' => ['100.100.100.200'],
+            'carrier-grade NAT' => ['100.64.0.1'],
+            'IETF protocol assignments' => ['192.0.0.170'],
+            'TEST-NET-1' => ['192.0.2.1'],
+            'benchmarking' => ['198.18.0.1'],
+            'TEST-NET-2' => ['198.51.100.1'],
+            'TEST-NET-3' => ['203.0.113.1'],
+            'IPv4 multicast' => ['224.0.0.1'],
+            'local-use NAT64' => ['[64:ff9b:1::a00:1]'],
+            'IPv6 discard-only' => ['[100::1]'],
+            'IETF protocol assignments, Teredo' => ['[2001::1]'],
+            'IPv6 documentation' => ['[2001:db8::1]'],
+            '6to4 wrapping 10.0.0.1' => ['[2002:a00:1::1]'],
+            'IPv6 site-local' => ['[fec0::1]'],
+            'IPv6 multicast' => ['[ff02::1]'],
+        ];
+    }
+
     public function test_a_base_tag_cannot_point_the_search_at_an_internal_host(): void
     {
         Http::fake([
@@ -111,6 +138,46 @@ class FaviconResolverTest extends TestCase
         $favicon = app(FaviconResolver::class)->resolve('https://example.com/app');
 
         $this->assertSame('https://example.com/cdn-cgi/image/width=32/https://origin.test/icon.png', $favicon);
+    }
+
+    public function test_a_host_name_is_judged_by_every_address_it_resolves_to(): void
+    {
+        Http::fake([
+            // Closures, so each request gets a fresh body stream.
+            '*/favicon.ico' => fn () => Http::response(self::PNG, 200, ['Content-Type' => 'image/png']),
+            '*' => fn () => Http::response('<html></html>', 200, ['Content-Type' => 'text/html']),
+        ]);
+
+        $answers = [
+            'mixed.test' => ['93.184.216.34', '10.0.0.5'],
+            'mixed-v6.test' => ['2606:4700::1', 'fd00::1'],
+            'cgnat.test' => ['100.100.100.200'],
+            'public.test' => ['93.184.216.34', '2606:4700::1'],
+        ];
+
+        $resolver = new class ($answers) extends FaviconResolver
+        {
+            /**
+             * @param  array<string, list<string>>  $answers
+             */
+            public function __construct(private readonly array $answers) {}
+
+            protected function resolveHostIps(string $host): array
+            {
+                return $this->answers[$host] ?? [];
+            }
+        };
+
+        // One private address among public ones is enough to refuse: the
+        // client may connect to any of them.
+        $this->assertNull($resolver->resolve('https://mixed.test/'));
+        $this->assertNull($resolver->resolve('https://mixed-v6.test/'));
+        $this->assertNull($resolver->resolve('https://cgnat.test/'));
+        Http::assertNothingSent();
+
+        $this->assertNotNull($resolver->resolve('https://public.test/'));
+        // A well-formed name that does not resolve is left to the client.
+        $this->assertNotNull($resolver->resolve('https://unresolvable.test/'));
     }
 
     public function test_a_huge_page_is_only_read_up_to_the_body_cap(): void
@@ -900,6 +967,21 @@ class FaviconResolverTest extends TestCase
         $favicon = app(FaviconResolver::class)->resolve('https://example.com/docs');
 
         $this->assertSame('https://example.com/docs/favicon.png', $favicon);
+    }
+
+    #[DataProvider('nonGlobalAddresses')]
+    public function test_special_purpose_ranges_filter_var_misses_are_refused(string $host): void
+    {
+        Http::fake(['*' => Http::response('', 302, ['Location' => "http://{$host}/favicon.ico"])]);
+
+        $resolver = app(FaviconResolver::class);
+
+        $this->assertNull($resolver->resolve("http://{$host}/"));
+        Http::assertNothingSent();
+
+        // ...and as a redirect hop from a public host.
+        $this->assertNull($resolver->resolve('https://93.184.216.34/'));
+        Http::assertNotSent(fn ($request): bool => str_contains($request->url(), trim($host, '[]')));
     }
 
     public function test_storing_a_link_is_unaffected_by_what_can_be_embedded(): void

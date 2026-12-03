@@ -81,6 +81,32 @@ class FaviconResolver
     protected const MAX_REDIRECTS = 3;
 
     /**
+     * Special-purpose ranges that are not globally reachable but that
+     * filter_var()'s private/reserved flags accept — carrier-grade NAT holds
+     * Alibaba Cloud's metadata endpoint (100.100.100.200), and 6to4/NAT64
+     * prefixes wrap an arbitrary IPv4 address. From the IANA special-purpose
+     * registries, plus multicast.
+     */
+    protected const NON_GLOBAL_RANGES = [
+        '100.64.0.0/10',    // carrier-grade NAT
+        '192.0.0.0/24',     // IETF protocol assignments
+        '192.0.2.0/24',     // TEST-NET-1
+        '198.18.0.0/15',    // benchmarking
+        '198.51.100.0/24',  // TEST-NET-2
+        '203.0.113.0/24',   // TEST-NET-3
+        '224.0.0.0/4',      // multicast
+        '64:ff9b:1::/48',   // local-use NAT64
+        '100::/64',         // discard-only
+        '2001::/23',        // IETF protocol assignments, Teredo
+        '2001:db8::/32',    // documentation
+        '2002::/16',        // 6to4
+        '3fff::/20',        // documentation
+        '5f00::/16',        // segment routing
+        'fec0::/10',        // site-local
+        'ff00::/8',         // multicast
+    ];
+
+    /**
      * When the search running right now must stop, as a `microtime(true)`
      * value, or null outside a search.
      *
@@ -287,8 +313,9 @@ class FaviconResolver
 
     /**
      * Whether a host must not be fetched because it resolves to (or is) a
-     * private, loopback, link-local or otherwise reserved address — the classic
-     * SSRF targets, including the cloud metadata endpoint 169.254.169.254.
+     * private, loopback, link-local or otherwise non-global address — the classic
+     * SSRF targets, including the cloud metadata endpoints 169.254.169.254 and
+     * 100.100.100.200. A host name is refused when ANY of its addresses is.
      *
      * A host NAME that does not resolve is left alone: the HTTP client uses the
      * same system resolver, so it cannot reach an unresolvable name either, and
@@ -364,13 +391,52 @@ class FaviconResolver
         return 2;
     }
 
+    /**
+     * Whether an address falls inside a CIDR range of the same family.
+     */
+    protected function ipInRange(string $ip, string $range): bool
+    {
+        [$network, $prefixLength] = explode('/', $range);
+        $address = @inet_pton($ip);
+        $networkAddress = @inet_pton($network);
+
+        if ($address === false || $networkAddress === false || strlen($address) !== strlen($networkAddress)) {
+            return false;
+        }
+
+        $prefixLength = (int) $prefixLength;
+        $wholeBytes = intdiv($prefixLength, 8);
+
+        if (substr($address, 0, $wholeBytes) !== substr($networkAddress, 0, $wholeBytes)) {
+            return false;
+        }
+
+        $remainingBits = $prefixLength % 8;
+
+        if ($remainingBits === 0) {
+            return true;
+        }
+
+        $mask = (0xFF << (8 - $remainingBits)) & 0xFF;
+
+        return (ord($address[$wholeBytes]) & $mask) === (ord($networkAddress[$wholeBytes]) & $mask);
+    }
+
     protected function ipIsPublic(string $ip): bool
     {
-        return filter_var(
-            $this->unwrapEmbeddedIpv4($ip),
-            FILTER_VALIDATE_IP,
-            FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE,
-        ) !== false;
+        $ip = $this->unwrapEmbeddedIpv4($ip);
+
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+            return false;
+        }
+
+        foreach (self::NON_GLOBAL_RANGES as $range) {
+            if ($this->ipInRange($ip, $range)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
