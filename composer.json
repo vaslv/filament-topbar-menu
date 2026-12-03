@@ -28,7 +28,7 @@
         "phpunit/phpunit": "^11.5|^12.0"
     },
     "suggest": {
-        "ext-intl": "Punycode/IDN host matching: without it hide_on_current_domain stops hiding an internationalized domain, and favicons of internationalized domains cannot be resolved at all."
+        "ext-intl": "Native IDN conversion for internationalized domains; without it the symfony/polyfill-intl-idn that Laravel installs is used."
     },
     "autoload": {
         "psr-4": {

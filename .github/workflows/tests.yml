@@ -107,36 +107,6 @@ jobs:
           DB_PASSWORD: secret
         run: vendor/bin/phpunit
 
-  no-intl:
-    runs-on: ubuntu-latest
-    name: PHP 8.4 without ext-intl
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # composer.json does not require ext-intl and the code guards both
-      # `idn_to_ascii` call sites with function_exists(), so an install without
-      # it is supported — and until this leg existed, the false branch of those
-      # guards had never run anywhere. Dropping either guard is a fatal on every
-      # panel page for those installs.
-      - name: Setup PHP
-        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
-        with:
-          php-version: '8.4'
-          extensions: ':intl, pdo_sqlite'
-          coverage: none
-
-      - name: Fail if ext-intl slipped in
-        run: |
-          php -r 'exit(function_exists("idn_to_ascii") ? 1 : 0);'
-
-      - name: Install dependencies
-        run: composer update --prefer-dist --no-interaction --no-progress --ignore-platform-req=ext-intl
-
-      - name: Run tests
-        run: vendor/bin/phpunit
-
   quality:
     runs-on: ubuntu-latest
     name: Code quality (lint + static analysis)

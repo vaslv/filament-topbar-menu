@@ -769,17 +769,14 @@ class FaviconResolver
      * `xn--e1afmkfd.xn--p1ai`), because the system resolver does not speak IDN
      * while an IDN-capable curl does: without the fold, a perfectly real IDN
      * site would be treated as a numeric literal and refused. Same flags as
-     * TopbarMenuItem's host matching, and the same graceful degradation when
-     * ext-intl is missing.
+     * TopbarMenuItem's host matching (where the polyfill note lives).
      */
     protected function looksLikeHostName(string $host): bool
     {
-        if (function_exists('idn_to_ascii')) {
-            $ascii = idn_to_ascii($host, IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46);
+        $ascii = idn_to_ascii($host, IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46);
 
-            if (is_string($ascii) && $ascii !== '') {
-                $host = $ascii;
-            }
+        if (is_string($ascii) && $ascii !== '') {
+            $host = $ascii;
         }
 
         $labels = explode('.', rtrim($host, '.'));

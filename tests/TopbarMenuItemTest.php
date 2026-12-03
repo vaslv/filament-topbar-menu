@@ -483,10 +483,6 @@ class TopbarMenuItemTest extends TestCase
 
     public function test_hide_on_current_domain_aligns_punycode_and_unicode_spellings(): void
     {
-        if (! function_exists('idn_to_ascii')) {
-            $this->markTestSkipped('ext-intl is not installed.');
-        }
-
         $this->bindRequest('https://xn--e1afmkfd.xn--p1ai/admin');
 
         $this->assertFalse($this->urlItem('https://пример.рф')->isVisibleTo(null));

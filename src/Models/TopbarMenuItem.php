@@ -751,18 +751,18 @@ class TopbarMenuItem extends Model
         if (str_contains($bare, ':') && filter_var($bare, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
             $host = '['.inet_ntop((string) inet_pton($bare)).']';
         } else {
-            if (function_exists('idn_to_ascii')) {
-                // Non-transitional UTS #46, matching how browsers resolve the
-                // host (WHATWG URL): deviation characters like `ß` keep their
-                // punycode identity instead of being folded to `ss`. Explicit
-                // flags pin this across the ICU builds consumers run on.
-                $ascii = idn_to_ascii($host, IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46);
+            // Non-transitional UTS #46, matching how browsers resolve the host
+            // (WHATWG URL): deviation characters like `ß` keep their punycode
+            // identity instead of being folded to `ss`. Explicit flags pin this
+            // across the ICU builds consumers run on. idn_to_ascii() always
+            // exists: without ext-intl it is symfony/polyfill-intl-idn, which
+            // laravel/framework installs through symfony/mime.
+            $ascii = idn_to_ascii($host, IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46);
 
-                // Fail open: a host idn_to_ascii cannot convert is compared
-                // as-is rather than breaking the whole visibility check.
-                if (is_string($ascii) && $ascii !== '') {
-                    $host = $ascii;
-                }
+            // Fail open: a host idn_to_ascii cannot convert is compared as-is
+            // rather than breaking the whole visibility check.
+            if (is_string($ascii) && $ascii !== '') {
+                $host = $ascii;
             }
 
             if (str_starts_with($host, 'www.')) {

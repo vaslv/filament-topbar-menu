@@ -20,10 +20,10 @@ A [Filament 5](https://filamentphp.com) plugin that adds a configurable menu to 
 
 - PHP 8.2+
 - Filament ^5.0
-- `ext-intl` is optional but recommended. Without it, two things degrade
-  quietly: `hide_on_current_domain` (see [Visibility rules](#visibility-rules))
-  stops matching an internationalized domain, and favicons of internationalized
-  domains cannot be resolved at all. Everything else works unchanged.
+- `ext-intl` is optional. Internationalized domains (`пример.рф`) work either
+  way: without the extension, `idn_to_ascii()` comes from
+  `symfony/polyfill-intl-idn`, which Laravel always installs. The extension is
+  only faster.
 
 ## Installation
 
@@ -653,8 +653,7 @@ Host matching compares service identity, not URLs:
 - The scheme is not compared (`http://` ≡ `https://`), and the default ports
   80/443 equal an absent port. A **non-standard** port is part of the
   identity, so a dev fleet on `localhost:8000` / `localhost:8001` works.
-- Punycode and unicode spellings of one domain match (via `ext-intl`, when
-  installed).
+- Punycode and unicode spellings of one domain match.
 
 A seeder example for a fleet of three services:
 

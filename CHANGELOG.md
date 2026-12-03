@@ -47,6 +47,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `storedTimezone()`**, and the
   `command.timestamps_converted` translation key in all 13 languages.
 
+### Fixed
+
+- **The README no longer claims internationalized domains degrade without
+  `ext-intl`.** Laravel always installs `symfony/polyfill-intl-idn` (through
+  `symfony/mime`), so `idn_to_ascii()` exists on every install and both
+  punycode host matching and IDN favicon resolution work with or without the
+  extension. The `function_exists()` fallbacks that could never run are gone,
+  with the test of that branch (which only ever skipped) and the CI leg
+  without `ext-intl`.
+
 ## [1.12.0]
 
 ### Added

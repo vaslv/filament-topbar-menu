@@ -35,7 +35,6 @@ CI covers the axes that have bitten this package:
   (`scopeTreeOrdered()`) and migrations written around driver behaviour;
   SQLite tolerates shapes MySQL rejects. Point the suite at a server locally
   with `TOPBAR_TEST_DB=pgsql` plus the usual `DB_*` variables.
-- One leg without `ext-intl`, which the package supports and guards for.
 
 A local run covers the first line of that list only, so read CI before tagging
 rather than treating a green local run as the answer.
