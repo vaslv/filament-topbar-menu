@@ -34,6 +34,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dedicated connection it is a no-op, like the package's other migrations, and
   the README gives the manual `ALTER`.
 
+- **Every PHP file declares `strict_types=1`.** It governs calls made from the
+  package's own files, so a value of the wrong scalar type that PHP used to
+  coerce silently — in a callback the package invokes, say — is now a
+  `TypeError`. Calls from your code into the package follow your files' mode.
+
 ### Added
 
 - **`stored_timezone` config option** (`FILAMENT_TOPBAR_MENU_STORED_TIMEZONE`):
