@@ -4,6 +4,8 @@
 [![CI](https://github.com/vaslv/filament-topbar-menu/actions/workflows/tests.yml/badge.svg)](https://github.com/vaslv/filament-topbar-menu/actions/workflows/tests.yml)
 [![Plumb score](https://plumbphp.dev/badges/vaslv/filament-topbar-menu/composite.svg)](https://plumbphp.dev/vaslv/filament-topbar-menu)
 
+English | [Русский](README.ru.md)
+
 A [Filament 5](https://filamentphp.com) plugin that adds a configurable menu to the panel topbar, right after the logo. Use it to link to your other services (external URLs) or to pages of the current Laravel application (named routes) — with dropdowns, favicons, per-item visibility, and caching out of the box.
 
 - 🔗 **External URLs and internal Laravel routes** (with route parameters)
@@ -873,6 +875,44 @@ They are published to `lang/vendor/filament-topbar-menu/{locale}/filament-topbar
 To add a new language, copy the `en` file to a new locale folder (e.g. `pl/`) and
 translate the values.
 
+## Public API surface
+
+Semantic Versioning covers exactly what is listed here; a minor release may add
+to it, only a major release removes or changes it. Everything else — the
+Filament resource and its pages, protected and private members, the markup and
+classes inside the views — is internal and may change in any release.
+
+- **Plugin** — `TopbarMenuPlugin`: `make()`, `get()`, `renderHook()`,
+  `mobile()`, `mobileSidebar()`, `mobileRenderHook()`, `resource()`,
+  `resourceNavigationGroup()`, `resourceNavigationSort()` and their getters.
+- **Menu service** — `TopbarMenu` (and the `TopbarMenu` facade): `items()`,
+  `visibleItems()`, `flushCache()`, `cacheKey()`.
+- **Model** — `Models\TopbarMenuItem`: its columns, the `parent`, `children`
+  and `activeChildren` relations, the `active`, `ordered`, `root` and
+  `treeOrdered` scopes, the `TYPE_*`, `TARGET_*`, `LINK_SCHEMES`,
+  `URL_MAX_LENGTH`, `FAVICON_DATA_TYPES` and `FAVICON_MAX_BYTES_DEFAULT`
+  constants, and its public methods (`isVisibleTo()`, `visibleChildren()`,
+  `isActive()`, `isBranchActive()`, `resolveUrl()`, `resolveTarget()`,
+  `displayIcon()`, the static validators `isRenderableUrl()`,
+  `isStorableFaviconUrl()`, `isStorableFaviconData()`, `safeIconName()`, and the
+  visibility helpers).
+- **Export / import** — `Support\MenuTransfer`: `export()`, `import()`,
+  `copyFromDefaultConnection()`, and the export file format (`FORMAT`,
+  `PLUGIN`).
+- **Schema** — `Support\MenuTableSchema`: `connection()`, `table()`,
+  `exists()`, `existsOnDefaultConnection()`, `ensure()`, `addFaviconData()`,
+  `storedTimezone()`, `convertTimestampsToTz()`, `revertTimestampsToNaive()`.
+- **Favicons** — `Support\FaviconResolver`: `resolve()`, `resolveEmbedded()`.
+- **Commands** — `filament-topbar-menu:create-table` and
+  `filament-topbar-menu:refresh-favicons` with their options.
+- **Configuration** — every key of `config/filament-topbar-menu.php` and its
+  `FILAMENT_TOPBAR_MENU_*` env variables.
+- **Translations** — the keys of `resources/lang/en/filament-topbar-menu.php`.
+- **Views** — the view names and the variables passed to them, for apps that
+  publish and override them.
+- **Database** — the table's columns and types, the package migrations' file
+  names, and the `Database\Seeders\TopbarMenuSeeder` seeder.
+
 ## Testing & code quality
 
 ```bash
@@ -883,8 +923,16 @@ composer analyse      # PHPStan (level max, via Larastan)
 composer check        # lint:test + analyse + test (what CI runs)
 ```
 
-CI runs the full test matrix (PHP 8.2 / 8.3 / 8.4) plus a code-quality job
-(Pint + PHPStan) on every pull request and on pushes to `main`.
+`composer test` runs on the in-memory SQLite. CI runs PHP 8.2 / 8.3 / 8.4, a
+`--prefer-lowest` leg, MySQL 8 and PostgreSQL 16 legs, and a code-quality job
+(Pint + PHPStan) on every pull request and on pushes to `main`. Tests bound to
+one database are PHPUnit groups each leg selects (`pgsql`, `sqlite-fixture`),
+never skipped; to run the PostgreSQL ones locally:
+
+```bash
+TOPBAR_TEST_DB=pgsql DB_HOST=127.0.0.1 DB_DATABASE=testing DB_USERNAME=testing DB_PASSWORD=secret \
+  vendor/bin/phpunit --exclude-group sqlite-fixture
+```
 
 ## License
 
