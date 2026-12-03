@@ -118,6 +118,18 @@ class FaviconResolver
     protected ?float $deadline = null;
 
     /**
+     * Whether favicon resolution is switched on (`enable_favicons`). The one
+     * place that reads the key, so the resource's actions, the command and the
+     * resolver cannot disagree on its default.
+     *
+     * @internal
+     */
+    public static function enabled(): bool
+    {
+        return (bool) config('filament-topbar-menu.enable_favicons', true);
+    }
+
+    /**
      * The URL of the site's favicon, to be stored as a link. The visitor's own
      * browser is what fetches it later, so this only works for icons every
      * panel user can reach — see resolveEmbedded() for the ones they cannot.
@@ -501,7 +513,7 @@ class FaviconResolver
      */
     protected function locate(string $url, ?Closure $accept = null): ?array
     {
-        if (! config('filament-topbar-menu.enable_favicons', true)) {
+        if (! static::enabled()) {
             return null;
         }
 

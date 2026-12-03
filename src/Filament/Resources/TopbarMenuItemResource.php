@@ -92,10 +92,7 @@ class TopbarMenuItemResource extends Resource
 
                         Select::make('target')
                             ->label(static::trans('fields.target.label'))
-                            ->options([
-                                TopbarMenuItem::TARGET_SELF => static::trans('fields.target.options.self'),
-                                TopbarMenuItem::TARGET_BLANK => static::trans('fields.target.options.blank'),
-                            ])
+                            ->options(static::targetOptions())
                             // The config only seeds the default for new items; the
                             // stored per-item choice is always honored at render.
                             ->default(fn (): string => config('filament-topbar-menu.open_external_links_in_new_tab', true)
@@ -182,7 +179,7 @@ class TopbarMenuItemResource extends Resource
                                     ->label(static::trans('actions.fetch_favicon'))
                                     ->icon('heroicon-m-arrow-path')
                                     ->tooltip(static::trans('actions.fetch_favicon_tooltip'))
-                                    ->visible(fn (): bool => (bool) config('filament-topbar-menu.enable_favicons', true))
+                                    ->visible(fn (): bool => FaviconResolver::enabled())
                                     ->action(function (Get $get, Set $set): void {
                                         $url = $get('url');
 
@@ -314,7 +311,7 @@ class TopbarMenuItemResource extends Resource
                                     ->label(static::trans('actions.embed_favicon'))
                                     ->icon('heroicon-m-arrow-down-tray')
                                     ->tooltip(static::trans('actions.embed_favicon_tooltip'))
-                                    ->visible(fn (): bool => (bool) config('filament-topbar-menu.enable_favicons', true))
+                                    ->visible(fn (): bool => FaviconResolver::enabled())
                                     ->action(function (Get $get, Set $set): void {
                                         $url = $get('url');
 
@@ -517,7 +514,7 @@ class TopbarMenuItemResource extends Resource
                             ->label(static::trans('fields.target.label'))
                             ->badge()
                             ->color('gray')
-                            ->formatStateUsing(fn (string $state): string => static::trans('fields.target.options.'.($state === TopbarMenuItem::TARGET_BLANK ? 'blank' : 'self'))),
+                            ->formatStateUsing(fn (string $state): string => static::targetOptions()[$state] ?? static::targetOptions()[TopbarMenuItem::TARGET_SELF]),
 
                         TextEntry::make('url')
                             ->label(static::trans('fields.url.label'))
@@ -710,7 +707,7 @@ class TopbarMenuItemResource extends Resource
                     ->label(static::trans('columns.target'))
                     ->badge()
                     ->color('gray')
-                    ->formatStateUsing(fn (string $state): string => static::trans('fields.target.options.'.($state === TopbarMenuItem::TARGET_BLANK ? 'blank' : 'self')))
+                    ->formatStateUsing(fn (string $state): string => static::targetOptions()[$state] ?? static::targetOptions()[TopbarMenuItem::TARGET_SELF])
                     ->toggleable(isToggledHiddenByDefault: true),
 
                 // `disabled()` is the ONLY gate Filament checks before an
@@ -795,7 +792,7 @@ class TopbarMenuItemResource extends Resource
                     BulkAction::make('refreshFavicons')
                         ->label(static::trans('actions.fetch_favicons'))
                         ->icon('heroicon-m-arrow-path')
-                        ->visible(fn (): bool => (bool) config('filament-topbar-menu.enable_favicons', true))
+                        ->visible(fn (): bool => FaviconResolver::enabled())
                         ->authorizeIndividualRecords('update')
                         ->action(fn (Collection $records) => static::resolveFaviconsFor($records))
                         ->deselectRecordsAfterCompletion(),
@@ -947,6 +944,20 @@ class TopbarMenuItemResource extends Resource
             (array) ($record->visibility['roles'] ?? []),
             fn (mixed $role): bool => is_string($role) && $role !== '',
         ));
+    }
+
+    /**
+     * The target choices and their labels, shared by the form, the view page
+     * and the table.
+     *
+     * @return array<string, string>
+     */
+    protected static function targetOptions(): array
+    {
+        return [
+            TopbarMenuItem::TARGET_SELF => static::trans('fields.target.options.self'),
+            TopbarMenuItem::TARGET_BLANK => static::trans('fields.target.options.blank'),
+        ];
     }
 
     /**

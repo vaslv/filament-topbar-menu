@@ -22,7 +22,7 @@ class RefreshFaviconsCommand extends Command
 
     public function handle(FaviconResolver $resolver): int
     {
-        if (! config('filament-topbar-menu.enable_favicons', true)) {
+        if (! FaviconResolver::enabled()) {
             // A no-op, not an error: the command is safe to leave in deploy
             // scripts and schedulers even when the feature is turned off.
             $this->components->warn(__('filament-topbar-menu::filament-topbar-menu.command.disabled'));
