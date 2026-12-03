@@ -150,6 +150,7 @@ return [
         'not_found' => '未找到',
         'embedded' => '已内嵌（:type）',
         'resolved_summary' => '已解析 :resolved / :total 个网站图标。',
+        'stopped' => ':count 个项目未尝试——--timeout 已用尽。请再次运行该命令以完成它们。',
         'table_created' => '菜单表 “:table” 已在 “:connection” 连接上创建。',
         'table_exists' => '菜单表 “:table” 已存在于 “:connection” 连接上，无需操作。',
         'column_added' => '已向菜单表 ":table" 添加列 ":column"。',

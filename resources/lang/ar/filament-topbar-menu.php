@@ -150,6 +150,7 @@ return [
         'not_found' => 'غير موجود',
         'embedded' => 'مُضمَّنة (:type)',
         'resolved_summary' => 'تم تحديد :resolved من أصل :total من أيقونات المواقع.',
+        'stopped' => 'لم تتم محاولة :count عنصر — انتهت مهلة --timeout. شغّل الأمر مرة أخرى لإكمالها.',
         'table_created' => 'تم إنشاء جدول القائمة ":table" على الاتصال ":connection".',
         'table_exists' => 'جدول القائمة ":table" موجود بالفعل على الاتصال ":connection"؛ لا يوجد ما يمكن فعله.',
         'column_added' => 'تمت إضافة العمود ":column" إلى جدول القائمة ":table".',

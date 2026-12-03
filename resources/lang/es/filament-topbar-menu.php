@@ -150,6 +150,7 @@ return [
         'not_found' => 'no encontrado',
         'embedded' => 'incrustado (:type)',
         'resolved_summary' => 'Resueltos :resolved de :total favicon(s).',
+        'stopped' => ':count elemento(s) no se intentaron: se agotó el --timeout. Vuelve a ejecutar el comando para terminarlos.',
         'table_created' => 'La tabla del menú «:table» se creó en la conexión «:connection».',
         'table_exists' => 'La tabla del menú «:table» ya existe en la conexión «:connection»; nada que hacer.',
         'column_added' => 'Columna ":column" añadida a la tabla del menú ":table".',

@@ -229,6 +229,7 @@ class RefreshFaviconsCommandTest extends TestCase
         // A spent budget stops before the first item, so the run is a reported
         // no-op rather than a scheduler entry that never returns.
         $this->artisan('filament-topbar-menu:refresh-favicons', ['--timeout' => '0.0000001'])
+            ->expectsOutputToContain(__('filament-topbar-menu::filament-topbar-menu.command.stopped', ['count' => 3]))
             ->assertSuccessful();
 
         $this->assertSame(0, TopbarMenuItem::query()->whereNotNull('favicon_url')->count());

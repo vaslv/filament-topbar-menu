@@ -150,6 +150,7 @@ return [
         'not_found' => 'bulunamadı',
         'embedded' => 'gömüldü (:type)',
         'resolved_summary' => ':total favicon\'dan :resolved tanesi çözümlendi.',
+        'stopped' => ':count öğe denenmedi — --timeout süresi doldu. Tamamlamak için komutu yeniden çalıştırın.',
         'table_created' => '":table" menü tablosu ":connection" bağlantısında oluşturuldu.',
         'table_exists' => '":table" menü tablosu ":connection" bağlantısında zaten mevcut; yapılacak bir şey yok.',
         'column_added' => '":column" sütunu ":table" menü tablosuna eklendi.',

@@ -150,6 +150,7 @@ return [
         'not_found' => 'not found',
         'embedded' => 'embedded (:type)',
         'resolved_summary' => 'Resolved :resolved of :total favicon(s).',
+        'stopped' => ':count item(s) were not attempted — the --timeout ran out. Run the command again to finish them.',
         'table_created' => 'Menu table ":table" created on the ":connection" connection.',
         'table_exists' => 'Menu table ":table" already exists on the ":connection" connection; nothing to do.',
         'column_added' => 'Column ":column" added to the menu table ":table".',

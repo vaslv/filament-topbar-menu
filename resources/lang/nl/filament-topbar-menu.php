@@ -150,6 +150,7 @@ return [
         'not_found' => 'niet gevonden',
         'embedded' => 'ingesloten (:type)',
         'resolved_summary' => ':resolved van :total favicon(s) gevonden.',
+        'stopped' => ':count item(s) niet geprobeerd — de --timeout is verlopen. Voer de opdracht opnieuw uit om ze af te maken.',
         'table_created' => 'Menutabel ":table" is aangemaakt op de verbinding ":connection".',
         'table_exists' => 'Menutabel ":table" bestaat al op de verbinding ":connection"; niets te doen.',
         'column_added' => 'Kolom ":column" toegevoegd aan de menutabel ":table".',

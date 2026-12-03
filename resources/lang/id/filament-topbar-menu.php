@@ -150,6 +150,7 @@ return [
         'not_found' => 'tidak ditemukan',
         'embedded' => 'ditanam (:type)',
         'resolved_summary' => ':resolved dari :total favicon berhasil ditentukan.',
+        'stopped' => ':count item tidak dicoba — --timeout habis. Jalankan perintah lagi untuk menyelesaikannya.',
         'table_created' => 'Tabel menu ":table" dibuat pada koneksi ":connection".',
         'table_exists' => 'Tabel menu ":table" sudah ada pada koneksi ":connection"; tidak ada yang perlu dilakukan.',
         'column_added' => 'Kolom ":column" ditambahkan ke tabel menu ":table".',

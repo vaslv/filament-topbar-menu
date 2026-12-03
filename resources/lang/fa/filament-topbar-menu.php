@@ -150,6 +150,7 @@ return [
         'not_found' => 'یافت نشد',
         'embedded' => 'تعبیه شد (:type)',
         'resolved_summary' => ':resolved از :total فاوآیکون تشخیص داده شد.',
+        'stopped' => ':count مورد امتحان نشد — زمان --timeout تمام شد. برای تکمیل، فرمان را دوباره اجرا کنید.',
         'table_created' => 'جدول منو «:table» روی اتصال «:connection» ایجاد شد.',
         'table_exists' => 'جدول منو «:table» از قبل روی اتصال «:connection» وجود دارد؛ کاری برای انجام نیست.',
         'column_added' => 'ستون ":column" به جدول منوی ":table" افزوده شد.',

@@ -150,6 +150,7 @@ return [
         'not_found' => 'не найдено',
         'embedded' => 'встроено (:type)',
         'resolved_summary' => 'Определено :resolved из :total фавиконов.',
+        'stopped' => ':count пункт(ов) не обработано — истёк --timeout. Запустите команду ещё раз, чтобы закончить.',
         'table_created' => 'Таблица меню «:table» создана на соединении «:connection».',
         'table_exists' => 'Таблица меню «:table» уже существует на соединении «:connection»; делать нечего.',
         'column_added' => 'Колонка ":column" добавлена в таблицу меню ":table".',

@@ -91,6 +91,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   anything other than a connection failure (a broken CA bundle, a proxy
   setting) now reaches the exception handler instead of making every site look
   iconless.
+- **`refresh-favicons` says when `--timeout` cut the run short**, naming how
+  many items it never reached (new `command.stopped` key, all 13 languages),
+  instead of a bare "Resolved 0 of 50" that read like fifty iconless sites.
 - **An import whose `url` or `favicon_url` is not a string** (a number, an
   object) is refused with the usual validation message naming the field,
   instead of reaching the URL check with a value it was never typed for.

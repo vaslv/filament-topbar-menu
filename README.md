@@ -509,6 +509,11 @@ php artisan filament-topbar-menu:refresh-favicons --timeout=120
 `--embed` fills `favicon_data` and reads the same column to decide which items
 still need one, so the two modes never overwrite each other's work.
 
+The command exits successfully even when a site has no icon or `--timeout`
+stops the run — favicons are cosmetic and must not fail a deploy. A run cut
+short says how many items it never reached; a fault in the HTTP client itself
+(not an unreachable site) goes to the exception handler.
+
 Disable the whole feature with `'enable_favicons' => false` in the config — the actions and the command become no-ops. The upload field keeps working: it stores a file you chose, it does not fetch anything.
 
 ## Configuration

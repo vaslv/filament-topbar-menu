@@ -69,13 +69,17 @@ class RefreshFaviconsCommand extends Command
         // save fired the model's saved hook, so a run over N items flushed the
         // menu cache N times — every one of them rebuilding a snapshot that the
         // next save would drop again.
-        $resolved = TopbarMenuItem::withoutEvents(function () use ($items, $resolver, $embed, $column, $notFound, $deadline): int {
+        $attempted = 0;
+
+        $resolved = TopbarMenuItem::withoutEvents(function () use ($items, $resolver, $embed, $column, $notFound, $deadline, &$attempted): int {
             $resolved = 0;
 
             foreach ($items as $item) {
                 if ($deadline !== null && microtime(true) >= $deadline) {
                     break;
                 }
+
+                $attempted++;
 
                 // The query already keeps NULL urls out; this narrows the type.
                 if ($item->url === null) {
@@ -123,6 +127,15 @@ class RefreshFaviconsCommand extends Command
             'resolved' => $resolved,
             'total' => $items->count(),
         ]));
+
+        // Still a success — favicons are cosmetic and a deploy must not fail
+        // over them — but the items the budget never reached are named, so a
+        // run cut short is not mistaken for "these sites have no icon".
+        if ($attempted < $items->count()) {
+            $this->components->warn(__('filament-topbar-menu::filament-topbar-menu.command.stopped', [
+                'count' => $items->count() - $attempted,
+            ]));
+        }
 
         return self::SUCCESS;
     }

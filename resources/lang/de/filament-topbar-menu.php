@@ -150,6 +150,7 @@ return [
         'not_found' => 'nicht gefunden',
         'embedded' => 'eingebettet (:type)',
         'resolved_summary' => ':resolved von :total Favicon(s) ermittelt.',
+        'stopped' => ':count Eintrag/Einträge wurden nicht versucht – das --timeout ist abgelaufen. Führen Sie den Befehl erneut aus, um sie abzuschließen.',
         'table_created' => 'Menütabelle ":table" wurde auf der Verbindung ":connection" erstellt.',
         'table_exists' => 'Menütabelle ":table" existiert bereits auf der Verbindung ":connection"; nichts zu tun.',
         'column_added' => 'Spalte ":column" zur Menütabelle ":table" hinzugefügt.',
