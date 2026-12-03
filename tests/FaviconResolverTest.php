@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Vaslv\FilamentTopbarMenu\Tests;
 
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionMethod;
 use Vaslv\FilamentTopbarMenu\Support\FaviconResolver;
@@ -546,6 +549,24 @@ class FaviconResolverTest extends TestCase
         $this->assertNull($resolver->resolve('http://[64:ff9b::7f00:1]/'));
 
         Http::assertNothingSent();
+    }
+
+    public function test_an_unreachable_site_is_quiet_but_a_client_fault_is_reported(): void
+    {
+        Exceptions::fake();
+        $failure = new ConnectionException('Connection refused');
+        Http::fake(['*' => function () use (&$failure): never {
+            throw $failure;
+        }]);
+
+        // A site that is down has no icon: an answer, not an error.
+        $this->assertNull(app(FaviconResolver::class)->resolve('https://93.184.216.34/'));
+        Exceptions::assertNothingReported();
+
+        // A fault in the client itself would make every site look iconless.
+        $failure = new LogicException('broken client');
+        $this->assertNull(app(FaviconResolver::class)->resolve('https://93.184.216.34/'));
+        Exceptions::assertReported(LogicException::class);
     }
 
     public function test_an_unusable_base_tag_leaves_the_answering_url_in_place(): void

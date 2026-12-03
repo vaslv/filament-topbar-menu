@@ -86,6 +86,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exception handler and shown as "The import failed" (new
   `notifications.import_failed` key, all 13 languages) instead of being blamed
   on the file without a trace in the logs.
+- **A fault in the favicon resolver's HTTP client is reported.** Every
+  exception used to read as "no favicon"; an unreachable site still does, but
+  anything other than a connection failure (a broken CA bundle, a proxy
+  setting) now reaches the exception handler instead of making every site look
+  iconless.
 - **An import whose `url` or `favicon_url` is not a string** (a number, an
   object) is refused with the usual validation message naming the field,
   instead of reaching the URL check with a value it was never typed for.

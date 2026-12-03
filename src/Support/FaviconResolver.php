@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Vaslv\FilamentTopbarMenu\Support;
 
 use Closure;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Throwable;
@@ -715,6 +716,15 @@ class FaviconResolver
         return $normalized;
     }
 
+    /**
+     * GET a URL, following up to MAX_REDIRECTS redirects by hand so every hop
+     * passes the SSRF check. Null when a hop is refused, the budget runs out,
+     * the redirects do not end, or the host cannot be reached.
+     *
+     * @param  string|null  $finalUrl  Set to the URL that actually answered, so
+     *                                 relative hrefs in the body can be resolved
+     *                                 against it instead of the requested URL.
+     */
     protected function request(string $url, ?string &$finalUrl = null): ?Response
     {
         $finalUrl = $url;
@@ -762,16 +772,20 @@ class FaviconResolver
 
             // Too many redirects.
             return null;
-        } catch (Throwable) {
+        } catch (ConnectionException) {
+            // A site that is down, slow or refusing TLS has no icon to give;
+            // that is an answer, not an error.
+            return null;
+        } catch (Throwable $exception) {
+            // Anything else is a fault in the client or its configuration (a
+            // broken CA bundle, a proxy setting, a bug): it would make every
+            // site look iconless, so tell the operators.
+            report($exception);
+
             return null;
         }
     }
 
-    /**
-     * @param  string|null  $finalUrl  Set to the URL that actually answered, so
-     *                                 relative hrefs in the body can be resolved
-     *                                 against it instead of the requested URL.
-     */
     /**
      * The per-request timeout in seconds. Numeric strings (an env value) are
      * accepted the way the earlier `(int)` cast accepted them.
