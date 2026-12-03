@@ -939,6 +939,8 @@ TOPBAR_TEST_DB=pgsql DB_HOST=127.0.0.1 DB_DATABASE=testing DB_USERNAME=testing D
   vendor/bin/phpunit --exclude-group sqlite-fixture
 ```
 
+Как участвовать в разработке: [CONTRIBUTING.md](CONTRIBUTING.md) (на английском).
+
 ## Лицензия
 
 The MIT License (MIT). См. [LICENSE](LICENSE).

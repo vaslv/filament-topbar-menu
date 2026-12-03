@@ -16,5 +16,7 @@
 /phpstan.neon.dist export-ignore
 /pint.json export-ignore
 /AGENTS.md export-ignore
+/CONTRIBUTING.md export-ignore
+/testbench.yaml export-ignore
 /CLAUDE.md export-ignore
 /TODOS.md export-ignore
