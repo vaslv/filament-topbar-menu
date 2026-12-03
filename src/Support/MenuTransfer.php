@@ -343,8 +343,10 @@ class MenuTransfer
                 throw new InvalidArgumentException("[{$itemPath}.is_active] must be a boolean.");
             }
 
-            if (! is_int($item['sort'] ?? 0)) {
-                throw new InvalidArgumentException("[{$itemPath}.sort] must be an integer.");
+            $sort = $item['sort'] ?? 0;
+
+            if (! is_int($sort) || $sort < TopbarMenuItem::SORT_MIN || $sort > TopbarMenuItem::SORT_MAX) {
+                throw new InvalidArgumentException("[{$itemPath}.sort] must be an integer between ".TopbarMenuItem::SORT_MIN.' and '.TopbarMenuItem::SORT_MAX.'.');
             }
 
             $children = $item['children'] ?? [];
@@ -409,6 +411,11 @@ class MenuTransfer
             if (isset($value[$flag]) && ! is_bool($value[$flag])) {
                 throw new InvalidArgumentException("[{$path}.{$flag}] must be a boolean.");
             }
+        }
+
+        if (($value['auth'] ?? false) === true && ($value['guest'] ?? false) === true) {
+            // Nobody would see the item; the form cannot produce this.
+            throw new InvalidArgumentException("[{$path}] cannot be both auth and guest.");
         }
 
         if (! isset($value['roles'])) {

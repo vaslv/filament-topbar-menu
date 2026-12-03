@@ -16,6 +16,7 @@ use Illuminate\Database\Query\Expression;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Route;
+use InvalidArgumentException;
 use Vaslv\FilamentTopbarMenu\Support\MenuTableSchema;
 use Vaslv\FilamentTopbarMenu\TopbarMenu;
 
@@ -72,6 +73,14 @@ class TopbarMenuItem extends Model
      */
     public const LINK_SCHEMES = ['http', 'https', 'mailto', 'tel'];
 
+    /**
+     * The bounds of the 32-bit `sort` column, so the import refuses a value
+     * the database would reject (or, on non-strict MySQL, silently clamp).
+     */
+    public const SORT_MAX = 2147483647;
+
+    public const SORT_MIN = -2147483648;
+
     public const TARGET_BLANK = '_blank';
 
     public const TARGET_SELF = '_self';
@@ -87,6 +96,14 @@ class TopbarMenuItem extends Model
      * three spellings of 255 is how they stop agreeing.
      */
     public const URL_MAX_LENGTH = 255;
+
+    /**
+     * Audience modes of applyVisibilityMode() and visibilityModeFromArray(),
+     * each the name of the `visibility` flag it sets.
+     */
+    public const VISIBILITY_AUTH = 'auth';
+
+    public const VISIBILITY_GUEST = 'guest';
 
     /**
      * Headroom for the `data:<type>;base64,` prefix in the O(1) length check.
@@ -205,17 +222,23 @@ class TopbarMenuItem extends Model
      *
      * @param  array<array-key, mixed>|null  $current
      * @return array<array-key, mixed>|null
+     *
+     * @throws InvalidArgumentException for a mode other than the VISIBILITY_* constants or null
      */
     public static function applyVisibilityMode(?array $current, ?string $mode): ?array
     {
+        if ($mode !== null && $mode !== self::VISIBILITY_AUTH && $mode !== self::VISIBILITY_GUEST) {
+            // Treating an unknown mode like null would clear the audience
+            // restriction and publish the item to everyone.
+            throw new InvalidArgumentException("Unknown visibility mode [{$mode}].");
+        }
+
         $visibility = $current ?? [];
 
-        unset($visibility['auth'], $visibility['guest']);
+        unset($visibility[self::VISIBILITY_AUTH], $visibility[self::VISIBILITY_GUEST]);
 
-        if ($mode === 'auth') {
-            $visibility['auth'] = true;
-        } elseif ($mode === 'guest') {
-            $visibility['guest'] = true;
+        if ($mode !== null) {
+            $visibility[$mode] = true;
         }
 
         return $visibility === [] ? null : $visibility;
@@ -857,8 +880,8 @@ class TopbarMenuItem extends Model
     public static function visibilityModeFromArray(?array $visibility): ?string
     {
         return match (true) {
-            ($visibility['auth'] ?? false) === true => 'auth',
-            ($visibility['guest'] ?? false) === true => 'guest',
+            ($visibility['auth'] ?? false) === true => self::VISIBILITY_AUTH,
+            ($visibility['guest'] ?? false) === true => self::VISIBILITY_GUEST,
             default => null,
         };
     }

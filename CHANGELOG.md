@@ -71,6 +71,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   extension. The `function_exists()` fallbacks that could never run are gone,
   with the test of that branch (which only ever skipped) and the CI leg
   without `ext-intl`.
+- **`TopbarMenuItem::applyVisibilityMode()` refuses an unknown mode** with an
+  `InvalidArgumentException` instead of treating it like `null`, which cleared
+  the audience restriction and published a members-only item to everyone. The
+  modes are now the `VISIBILITY_AUTH` / `VISIBILITY_GUEST` constants.
+- **An import whose visibility is both `auth` and `guest`** is refused: nobody
+  could see such an item, while the table listed it as members-only.
+- **An import whose `sort` does not fit the 32-bit column** is refused with the
+  usual validation message (bounds in `TopbarMenuItem::SORT_MIN` /
+  `SORT_MAX`), instead of failing in the database — or, on non-strict MySQL,
+  being clamped silently.
 - **An import whose `url` or `favicon_url` is not a string** (a number, an
   object) is refused with the usual validation message naming the field,
   instead of reaching the URL check with a value it was never typed for.

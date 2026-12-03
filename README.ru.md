@@ -894,8 +894,8 @@ Filament и его страницы, protected- и private-члены, разм�
   `visibleItems()`, `flushCache()`, `cacheKey()`.
 - **Модель** — `Models\TopbarMenuItem`: её столбцы, связи `parent`, `children`
   и `activeChildren`, скоупы `active`, `ordered`, `root` и
-  `treeOrdered`, константы `TYPE_*`, `TARGET_*`, `LINK_SCHEMES`,
-  `URL_MAX_LENGTH`, `FAVICON_DATA_TYPES` и `FAVICON_MAX_BYTES_DEFAULT`,
+  `treeOrdered`, константы `TYPE_*`, `TARGET_*`, `VISIBILITY_*`, `SORT_*`,
+  `LINK_SCHEMES`, `URL_MAX_LENGTH`, `FAVICON_DATA_TYPES` и `FAVICON_MAX_BYTES_DEFAULT`,
   а также её публичные методы (`isVisibleTo()`, `visibleChildren()`,
   `isActive()`, `isBranchActive()`, `resolveUrl()`, `resolveTarget()`,
   `displayIcon()`, статические валидаторы `isRenderableUrl()`,

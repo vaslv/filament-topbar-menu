@@ -889,8 +889,8 @@ classes inside the views — is internal and may change in any release.
   `visibleItems()`, `flushCache()`, `cacheKey()`.
 - **Model** — `Models\TopbarMenuItem`: its columns, the `parent`, `children`
   and `activeChildren` relations, the `active`, `ordered`, `root` and
-  `treeOrdered` scopes, the `TYPE_*`, `TARGET_*`, `LINK_SCHEMES`,
-  `URL_MAX_LENGTH`, `FAVICON_DATA_TYPES` and `FAVICON_MAX_BYTES_DEFAULT`
+  `treeOrdered` scopes, the `TYPE_*`, `TARGET_*`, `VISIBILITY_*`, `SORT_*`,
+  `LINK_SCHEMES`, `URL_MAX_LENGTH`, `FAVICON_DATA_TYPES` and `FAVICON_MAX_BYTES_DEFAULT`
   constants, and its public methods (`isVisibleTo()`, `visibleChildren()`,
   `isActive()`, `isBranchActive()`, `resolveUrl()`, `resolveTarget()`,
   `displayIcon()`, the static validators `isRenderableUrl()`,

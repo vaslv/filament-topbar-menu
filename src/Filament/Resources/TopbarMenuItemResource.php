@@ -360,8 +360,8 @@ class TopbarMenuItemResource extends Resource
                             ->label(static::trans('fields.visibility.label'))
                             ->placeholder(static::trans('fields.visibility.placeholder'))
                             ->options([
-                                'auth' => static::trans('fields.visibility.options.auth'),
-                                'guest' => static::trans('fields.visibility.options.guest'),
+                                TopbarMenuItem::VISIBILITY_AUTH => static::trans('fields.visibility.options.auth'),
+                                TopbarMenuItem::VISIBILITY_GUEST => static::trans('fields.visibility.options.guest'),
                             ])
                             ->nullable()
                             ->helperText(static::trans('fields.visibility.helper')),

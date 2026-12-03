@@ -461,6 +461,35 @@ class MenuTransferTest extends TestCase
         ]);
     }
 
+    public function test_import_rejects_a_sort_the_column_cannot_hold(): void
+    {
+        $this->seedMenu();
+        $before = TopbarMenuItem::count();
+
+        foreach ([TopbarMenuItem::SORT_MAX + 1, TopbarMenuItem::SORT_MIN - 1] as $sort) {
+            try {
+                $this->transfer()->import([
+                    'plugin' => MenuTransfer::PLUGIN,
+                    'format' => MenuTransfer::FORMAT,
+                    'items' => [['label' => 'Huge', 'url' => 'https://example.com', 'sort' => $sort]],
+                ], replace: true);
+                $this->fail("sort {$sort} must be refused before the database sees it.");
+            } catch (InvalidArgumentException $exception) {
+                $this->assertStringContainsString('[items.0.sort]', $exception->getMessage());
+            }
+        }
+
+        $this->assertSame($before, TopbarMenuItem::count());
+
+        $this->transfer()->import([
+            'plugin' => MenuTransfer::PLUGIN,
+            'format' => MenuTransfer::FORMAT,
+            'items' => [['label' => 'Edge', 'url' => 'https://example.com', 'sort' => TopbarMenuItem::SORT_MAX]],
+        ]);
+
+        $this->assertSame(TopbarMenuItem::SORT_MAX, TopbarMenuItem::where('label', 'Edge')->value('sort'));
+    }
+
     public function test_import_rejects_an_embedded_favicon_over_the_byte_cap(): void
     {
         config()->set('filament-topbar-menu.favicon_max_bytes', strlen(self::PNG) - 1);
@@ -542,6 +571,22 @@ class MenuTransferTest extends TestCase
             'plugin' => MenuTransfer::PLUGIN,
             'format' => 99,
             'items' => [],
+        ]);
+    }
+
+    public function test_import_rejects_visibility_that_is_both_auth_and_guest(): void
+    {
+        // Nobody would ever see such an item, while the table lists it as
+        // members-only; the form cannot produce it, so a file must not either.
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[items.0.visibility]');
+
+        $this->transfer()->import([
+            'plugin' => MenuTransfer::PLUGIN,
+            'format' => MenuTransfer::FORMAT,
+            'items' => [
+                ['label' => 'Nobody', 'url' => 'https://example.com', 'visibility' => ['auth' => true, 'guest' => true]],
+            ],
         ]);
     }
 

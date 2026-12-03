@@ -9,6 +9,7 @@ use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use InvalidArgumentException;
 use Vaslv\FilamentTopbarMenu\Models\TopbarMenuItem;
 
 class TopbarMenuItemTest extends TestCase
@@ -120,6 +121,21 @@ class TopbarMenuItemTest extends TestCase
         $this->bindRequest("https://{$long}.example.com/admin");
 
         $this->assertFalse($this->urlItem("https://{$long}.example.com")->isVisibleTo(null));
+    }
+
+    public function test_an_unknown_visibility_mode_is_refused_instead_of_dropping_the_restriction(): void
+    {
+        // 'Auth' is a typo for 'auth'. Treating it like null would clear the
+        // audience restriction and publish a members-only item to everyone.
+        try {
+            TopbarMenuItem::applyVisibilityMode(['auth' => true], 'Auth');
+            $this->fail('An unknown visibility mode must be refused.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString('Auth', $exception->getMessage());
+        }
+
+        $this->assertSame(['guest' => true], TopbarMenuItem::applyVisibilityMode(null, TopbarMenuItem::VISIBILITY_GUEST));
+        $this->assertSame(TopbarMenuItem::VISIBILITY_AUTH, TopbarMenuItem::visibilityModeFromArray(['auth' => true]));
     }
 
     public function test_apply_hide_on_current_domain_preserves_foreign_keys(): void
