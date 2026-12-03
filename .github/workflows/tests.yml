@@ -106,7 +106,7 @@ jobs:
           DB_USERNAME: ${{ matrix.db == 'mysql' && 'root' || 'testing' }}
           DB_PASSWORD: secret
         # The groups bound to another database are excluded, not skipped (see
-        # phpunit.xml): the in-memory SQLite fixtures cannot run here, and the
+        # phpunit.xml.dist): the in-memory SQLite fixtures cannot run here, and the
         # pgsql group runs on the PostgreSQL leg only.
         run: vendor/bin/phpunit --exclude-group sqlite-fixture ${{ matrix.db == 'mysql' && '--exclude-group pgsql' || '' }}
 

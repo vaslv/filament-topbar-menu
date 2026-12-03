@@ -8,3 +8,4 @@ composer.lock
 .DS_Store
 /.composer-cache/
 CLAUDE.local.md
+/phpunit.xml

@@ -39,7 +39,7 @@ CI covers the axes that have bitten this package:
 Tests bound to one database are PHPUnit groups that are selected, never
 skipped: `pgsql` (needs `TOPBAR_TEST_DB=pgsql`) and `sqlite-fixture` (needs the
 in-memory SQLite default). Each fails when it runs on the wrong database.
-`phpunit.xml` excludes `pgsql` for a local run; elsewhere pass the leg's list,
+`phpunit.xml.dist` excludes `pgsql` for a local run (a git-ignored `phpunit.xml` overrides it); elsewhere pass the leg's list,
 one `--exclude-group` per group (PHPUnit 12 reads no comma lists):
 `vendor/bin/phpunit --exclude-group sqlite-fixture` on PostgreSQL, plus
 `--exclude-group pgsql` on MySQL.
