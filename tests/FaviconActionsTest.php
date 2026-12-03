@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Vaslv\FilamentTopbarMenu\Tests;
 
+use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
+use Filament\Notifications\Notification;
+use Filament\Notifications\NotificationsServiceProvider;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
@@ -125,6 +128,36 @@ class FaviconActionsTest extends TestCase
         $this->assertNotNull($embedded->refresh()->favicon_data);
     }
 
+    public function test_the_embed_button_writes_the_icon_bytes_into_the_field(): void
+    {
+        Http::fake([
+            '*/favicon.ico' => fn () => Http::response(self::ico(), 200, ['Content-Type' => 'image/x-icon']),
+            '*' => fn () => Http::response('<html></html>', 200, ['Content-Type' => 'text/html']),
+        ]);
+
+        $schema = $this->filledForm('https://93.184.216.34/');
+        $this->formAction($schema, 'favicon_upload', 'embedFavicon')->call();
+
+        $this->assertStringStartsWith('data:image/', (string) $schema->getRawState()['favicon_data']);
+        Notification::assertNotified(__('filament-topbar-menu::filament-topbar-menu.notifications.favicon_embedded'));
+    }
+
+    public function test_the_favicon_buttons_ask_for_a_url_first_and_say_when_nothing_is_found(): void
+    {
+        Http::fake(['*' => fn () => Http::response('', 404)]);
+
+        foreach ([['favicon_url', 'fetchFavicon', 'favicon_url'], ['favicon_upload', 'embedFavicon', 'favicon_data']] as [$field, $action, $column]) {
+            $schema = $this->filledForm('');
+            $this->formAction($schema, $field, $action)->call();
+            Notification::assertNotified(__('filament-topbar-menu::filament-topbar-menu.notifications.enter_url_first'));
+
+            $schema = $this->filledForm('https://93.184.216.34/');
+            $this->formAction($schema, $field, $action)->call();
+            Notification::assertNotified(__('filament-topbar-menu::filament-topbar-menu.notifications.favicon_not_found'));
+            $this->assertNull($schema->getRawState()[$column] ?? null, $action);
+        }
+    }
+
     public function test_the_favicon_url_field_keeps_its_fetch_button(): void
     {
         $field = null;
@@ -145,6 +178,20 @@ class FaviconActionsTest extends TestCase
         );
 
         $this->assertContains('fetchFavicon', $suffixes);
+    }
+
+    public function test_the_fetch_button_writes_the_resolved_link_into_the_field(): void
+    {
+        Http::fake([
+            '*/favicon.ico' => fn () => Http::response(self::ico(), 200, ['Content-Type' => 'image/x-icon']),
+            '*' => fn () => Http::response('<html></html>', 200, ['Content-Type' => 'text/html']),
+        ]);
+
+        $schema = $this->filledForm('https://93.184.216.34/docs');
+        $this->formAction($schema, 'favicon_url', 'fetchFavicon')->call();
+
+        $this->assertSame('https://93.184.216.34/docs/favicon.ico', $schema->getRawState()['favicon_url']);
+        Notification::assertNotified(__('filament-topbar-menu::filament-topbar-menu.notifications.favicon_resolved'));
     }
 
     public function test_the_form_offers_an_upload_and_an_embed_button_for_the_icon_bytes(): void
@@ -279,6 +326,40 @@ class FaviconActionsTest extends TestCase
         );
     }
 
+    protected function filledForm(string $url): Schema
+    {
+        $schema = TopbarMenuItemResource::form(
+            Schema::make($this->host())->statePath('data')->model(TopbarMenuItem::class),
+        );
+
+        $schema->fill([
+            'label' => 'Item',
+            'type' => TopbarMenuItem::TYPE_URL,
+            'url' => $url,
+            'target' => TopbarMenuItem::TARGET_SELF,
+        ]);
+
+        return $schema;
+    }
+
+    protected function formAction(Schema $schema, string $field, string $name): Action
+    {
+        $component = $this->formComponent($schema, $field);
+
+        $actions = [
+            ...(method_exists($component, 'getSuffixActions') ? $component->getSuffixActions() : []),
+            ...$component->getHintActions(),
+        ];
+
+        foreach ($actions as $action) {
+            if ($action->getName() === $name) {
+                return $action;
+            }
+        }
+
+        $this->fail("The {$field} field no longer has a {$name} action.");
+    }
+
     protected function formComponent(Schema $schema, string $name): mixed
     {
         foreach ($schema->getFlatComponents() as $component) {
@@ -288,6 +369,13 @@ class FaviconActionsTest extends TestCase
         }
 
         $this->fail("The form no longer has a {$name} component.");
+    }
+
+    protected function getPackageProviders($app): array
+    {
+        // Notifications are flashed to the session and read back by
+        // Notification::assertNotified() through this provider's component.
+        return array_merge(parent::getPackageProviders($app), [NotificationsServiceProvider::class]);
     }
 
     protected function host(): Component

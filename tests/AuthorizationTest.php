@@ -24,6 +24,7 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Filament\Tables\TablesServiceProvider;
 use Filament\Widgets\WidgetsServiceProvider;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
@@ -33,6 +34,7 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use ReflectionMethod;
 use ReflectionProperty;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Vaslv\FilamentTopbarMenu\Filament\Resources\TopbarMenuItemResource;
 use Vaslv\FilamentTopbarMenu\Filament\Resources\TopbarMenuItemResource\Pages\ListTopbarMenuItems;
 use Vaslv\FilamentTopbarMenu\Models\TopbarMenuItem;
@@ -40,6 +42,7 @@ use Vaslv\FilamentTopbarMenu\Support\MenuTransfer;
 use Vaslv\FilamentTopbarMenu\Tests\Fixtures\RoleAwareUser;
 use Vaslv\FilamentTopbarMenu\Tests\Fixtures\TestPanelProvider;
 use Vaslv\FilamentTopbarMenu\Tests\Fixtures\TopbarMenuItemPolicy;
+use Vaslv\FilamentTopbarMenu\TopbarMenu;
 
 /**
  * The two surfaces of the items table that write without Filament consulting a
@@ -90,6 +93,22 @@ class AuthorizationTest extends TestCase
         Notification::assertNotified(__('filament-topbar-menu::filament-topbar-menu.notifications.import_failed'));
     }
 
+    public function test_reordering_flushes_the_cached_menu(): void
+    {
+        $first = TopbarMenuItem::create(['label' => 'First', 'url' => 'https://first.test', 'sort' => 1]);
+        $second = TopbarMenuItem::create(['label' => 'Second', 'url' => 'https://second.test', 'sort' => 2]);
+
+        $this->assertSame(['First', 'Second'], app(TopbarMenu::class)->items()->pluck('label')->all());
+
+        // Filament writes the new order with a query-builder UPDATE that fires
+        // no model events, so the menu cache is only dropped by the callback.
+        TopbarMenuItem::query()->whereKey($second->id)->toBase()->update(['sort' => 0]);
+        $this->menuItemsTable()->callAfterReordering([(string) $second->id, (string) $first->id]);
+        app()->forgetScopedInstances();
+
+        $this->assertSame(['Second', 'First'], app(TopbarMenu::class)->items()->pluck('label')->all());
+    }
+
     public function test_reordering_stays_behind_the_reorder_policy(): void
     {
         // Filament wires this one itself — Resource::configureTable() calls
@@ -121,6 +140,41 @@ class AuthorizationTest extends TestCase
 
         $this->actingAsUserAllowedTo('viewAny', 'view', 'update');
         $this->assertTrue($action->getIndividualRecordAuthorizationResponse($record)->allowed());
+    }
+
+    public function test_the_export_downloads_the_whole_menu_and_stays_behind_view_any(): void
+    {
+        TopbarMenuItem::create([
+            'label' => 'Ünïcode/Docs',
+            'url' => 'https://example.com/docs',
+            'is_active' => false,
+            'visibility' => ['roles' => ['admin']],
+        ]);
+
+        // Export dumps inactive items and role rules: page access alone is not
+        // enough, the resource's viewAny gate is.
+        $this->actingAsUserAllowedTo('view');
+        $this->assertFalse($this->pageAction('exportAction')->isVisible());
+
+        $this->actingAsUserAllowedTo('viewAny', 'view');
+        Carbon::setTestNow('2026-03-01 12:00:00');
+        $action = $this->pageAction('exportAction');
+        $this->assertTrue($action->isVisible());
+
+        $response = $action->call();
+        $this->assertInstanceOf(StreamedResponse::class, $response);
+
+        ob_start();
+        $response->sendContent();
+        $body = (string) ob_get_clean();
+
+        $this->assertStringContainsString('topbar-menu-2026-03-01.json', (string) $response->headers->get('Content-Disposition'));
+        $this->assertSame(app(MenuTransfer::class)->export(), json_decode($body, true));
+        // Readable by a person editing the file by hand.
+        $this->assertStringContainsString('"Ünïcode/Docs"', $body);
+        $this->assertStringContainsString('"https://example.com/docs"', $body);
+
+        Carbon::setTestNow();
     }
 
     public function test_the_import_honours_replace_for_a_user_who_can_delete(): void
@@ -282,6 +336,15 @@ class AuthorizationTest extends TestCase
         (new ReflectionProperty($livewire, 'table'))->setValue($livewire, $table);
 
         return $table;
+    }
+
+    protected function pageAction(string $method): Action
+    {
+        $page = new ListTopbarMenuItems;
+        $action = (new ReflectionMethod($page, $method))->invoke($page);
+        $this->assertInstanceOf(Action::class, $action);
+
+        return $action;
     }
 
     protected function setUp(): void

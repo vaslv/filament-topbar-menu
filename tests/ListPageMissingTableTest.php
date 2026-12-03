@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Vaslv\FilamentTopbarMenu\Tests;
 
+use Filament\Actions\Action;
 use Filament\Actions\ActionsServiceProvider;
 use Filament\FilamentServiceProvider;
 use Filament\Forms\FormsServiceProvider;
 use Filament\Infolists\InfolistsServiceProvider;
+use Filament\Notifications\Notification;
 use Filament\Notifications\NotificationsServiceProvider;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\EmptyState;
@@ -20,6 +22,7 @@ use Illuminate\Support\Facades\Schema as DbSchema;
 use ReflectionMethod;
 use Vaslv\FilamentTopbarMenu\Filament\Resources\TopbarMenuItemResource\Pages\ListTopbarMenuItems;
 use Vaslv\FilamentTopbarMenu\Models\TopbarMenuItem;
+use Vaslv\FilamentTopbarMenu\Tests\Fixtures\TestPanelProvider;
 
 /**
  * The list page is the panel-side recovery path for a missing menu table (the
@@ -80,6 +83,28 @@ class ListPageMissingTableTest extends TestCase
         );
     }
 
+    public function test_the_setup_action_names_a_legacy_row_the_copy_refuses(): void
+    {
+        // Written past the model, the way an old version or a hand edit left it.
+        DB::table('filament_topbar_menu_items')->insert([
+            'label' => 'Legacy',
+            'type' => TopbarMenuItem::TYPE_URL,
+            'url' => 'javascript:alert(1)',
+            'target' => TopbarMenuItem::TARGET_SELF,
+            'sort' => 0,
+            'is_active' => true,
+        ]);
+        $this->switchToAnEmptyDedicatedConnection();
+
+        $this->setupAction()->call();
+
+        // The table exists, nothing was copied, and the warning says which row
+        // to fix before re-importing.
+        $this->assertTrue(DbSchema::connection('menu_db')->hasTable('filament_topbar_menu_items'));
+        $this->assertSame(0, DB::connection('menu_db')->table('filament_topbar_menu_items')->count());
+        Notification::assertNotified(__('filament-topbar-menu::filament-topbar-menu.notifications.table_created'));
+    }
+
     public function test_the_setup_action_recreates_a_missing_table_on_the_default_connection_without_copying(): void
     {
         DbSchema::drop('filament_topbar_menu_items');
@@ -89,6 +114,22 @@ class ListPageMissingTableTest extends TestCase
 
         $this->assertNull($copied);
         $this->assertTrue(DbSchema::hasTable('filament_topbar_menu_items'));
+    }
+
+    public function test_the_setup_action_reports_the_copied_count(): void
+    {
+        TopbarMenuItem::create(['label' => 'Root', 'url' => 'https://example.com']);
+        $this->switchToAnEmptyDedicatedConnection();
+
+        $this->setupAction()->call();
+
+        Notification::assertNotified(
+            Notification::make()
+                ->title(__('filament-topbar-menu::filament-topbar-menu.notifications.table_created'))
+                ->body(__('filament-topbar-menu::filament-topbar-menu.notifications.table_copied', ['count' => 1]))
+                ->success(),
+        );
+        $this->assertSame(1, DB::connection('menu_db')->table('filament_topbar_menu_items')->count());
     }
 
     protected function getPackageProviders($app): array
@@ -102,6 +143,26 @@ class ListPageMissingTableTest extends TestCase
             TablesServiceProvider::class,
             WidgetsServiceProvider::class,
             FilamentServiceProvider::class,
+            TestPanelProvider::class,
         ]);
+    }
+
+    protected function setupAction(): Action
+    {
+        $page = new ListTopbarMenuItems;
+        $action = (new ReflectionMethod($page, 'setupTableAction'))->invoke($page);
+        $this->assertInstanceOf(Action::class, $action);
+
+        return $action;
+    }
+
+    protected function switchToAnEmptyDedicatedConnection(): void
+    {
+        config()->set('database.connections.menu_db', [
+            'driver' => 'sqlite',
+            'database' => ':memory:',
+            'prefix' => '',
+        ]);
+        config()->set('filament-topbar-menu.connection', 'menu_db');
     }
 }

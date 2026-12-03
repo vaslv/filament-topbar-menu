@@ -27,6 +27,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Component;
+use LogicException;
 use ReflectionMethod;
 use ReflectionProperty;
 use Vaslv\FilamentTopbarMenu\Filament\Resources\TopbarMenuItemResource;
@@ -66,35 +67,6 @@ class PluginTest extends TestCase
         $this->assertStringContainsString('<img src="https://services.example.com/horizon/img/favicon.png"', $html);
         $this->assertStringNotContainsString('fi-dropdown-list-item-image', $html);
         $this->assertStringNotContainsString('background-image', $html);
-    }
-
-    public function test_a_group_whose_children_cannot_render_is_not_an_empty_dropdown(): void
-    {
-        $group = TopbarMenuItem::create([
-            'label' => 'Tools',
-            'type' => TopbarMenuItem::TYPE_URL,
-            'url' => 'https://tools.example.com',
-        ]);
-
-        // A route that does not exist in this app: the child resolves to no URL.
-        TopbarMenuItem::create([
-            'label' => 'Gone',
-            'type' => TopbarMenuItem::TYPE_ROUTE,
-            'route' => 'route.that.does.not.exist',
-            'parent_id' => $group->id,
-        ]);
-
-        foreach (['menu', 'mobile-menu'] as $view) {
-            $html = view("filament-topbar-menu::{$view}", [
-                'items' => app(TopbarMenu::class)->visibleItems(),
-                'user' => null,
-            ])->render();
-
-            // Rendered as the plain link it is, not as a toggle opening nothing.
-            $this->assertStringContainsString('href="https://tools.example.com"', $html, $view);
-            $this->assertStringNotContainsString('fi-dropdown', $html, $view);
-            $this->assertStringNotContainsString('topbar_menu_Tools', $html, $view);
-        }
     }
 
     public function test_a_child_favicon_survives_in_the_mobile_menu(): void
@@ -186,6 +158,35 @@ class PluginTest extends TestCase
         $this->assertStringContainsString('<svg', $html);
     }
 
+    public function test_a_group_whose_children_cannot_render_is_not_an_empty_dropdown(): void
+    {
+        $group = TopbarMenuItem::create([
+            'label' => 'Tools',
+            'type' => TopbarMenuItem::TYPE_URL,
+            'url' => 'https://tools.example.com',
+        ]);
+
+        // A route that does not exist in this app: the child resolves to no URL.
+        TopbarMenuItem::create([
+            'label' => 'Gone',
+            'type' => TopbarMenuItem::TYPE_ROUTE,
+            'route' => 'route.that.does.not.exist',
+            'parent_id' => $group->id,
+        ]);
+
+        foreach (['menu', 'mobile-menu'] as $view) {
+            $html = view("filament-topbar-menu::{$view}", [
+                'items' => app(TopbarMenu::class)->visibleItems(),
+                'user' => null,
+            ])->render();
+
+            // Rendered as the plain link it is, not as a toggle opening nothing.
+            $this->assertStringContainsString('href="https://tools.example.com"', $html, $view);
+            $this->assertStringNotContainsString('fi-dropdown', $html, $view);
+            $this->assertStringNotContainsString('topbar_menu_Tools', $html, $view);
+        }
+    }
+
     public function test_an_unknown_icon_name_does_not_break_menu_rendering(): void
     {
         TopbarMenuItem::create([
@@ -248,6 +249,22 @@ class PluginTest extends TestCase
         $table->callAfterReordering(['2', '1']);
 
         $this->assertFalse(Cache::has(app(TopbarMenu::class)->cacheKey()));
+    }
+
+    public function test_get_returns_the_registered_plugin_and_refuses_a_panel_without_it(): void
+    {
+        $plugin = TopbarMenuPlugin::make()->mobile(false);
+        Filament::setCurrentPanel(Panel::make()->id('with')->plugin($plugin));
+
+        $this->assertSame($plugin, TopbarMenuPlugin::get());
+
+        Filament::setCurrentPanel(Panel::make()->id('without'));
+
+        // Filament's own refusal: a LogicException naming the plugin.
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('filament-topbar-menu');
+
+        TopbarMenuPlugin::get();
     }
 
     public function test_groups_whose_children_are_hidden_by_the_flag_collapse_per_host(): void

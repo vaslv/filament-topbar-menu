@@ -398,6 +398,24 @@ class FaviconResolverTest extends TestCase
         Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '169.254.169.254'));
     }
 
+    public function test_a_redirect_with_no_usable_location_is_not_an_icon(): void
+    {
+        // An empty Location ends the chain on the 3xx itself, which is not a
+        // success; a Location that resolves to nothing fetchable (no host)
+        // ends it with nothing at all. Neither may be stored as an icon.
+        Http::fake([
+            'https://93.184.216.34/favicon.ico' => fn () => Http::response('', 302, ['Location' => '']),
+            'https://93.184.216.35/favicon.ico' => fn () => Http::response('', 302, ['Location' => 'data:image/png;base64,AAAA']),
+            '*' => fn () => Http::response('', 404),
+        ]);
+
+        $resolver = app(FaviconResolver::class);
+
+        $this->assertNull($resolver->resolve('https://93.184.216.34/'));
+        $this->assertNull($resolver->resolve('https://93.184.216.35/'));
+        Http::assertNotSent(fn ($request): bool => str_starts_with($request->url(), 'data:'));
+    }
+
     public function test_a_relative_href_is_resolved_against_the_documents_base_tag(): void
     {
         Http::fake([

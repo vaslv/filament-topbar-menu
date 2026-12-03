@@ -7,6 +7,7 @@ namespace Vaslv\FilamentTopbarMenu\Tests;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Facade;
@@ -117,6 +118,30 @@ class MenuCacheTest extends TestCase
         TopbarMenuItem::create(['label' => 'Second', 'type' => 'url', 'url' => '/b']);
 
         $this->assertCount(2, TopbarMenu::items());
+    }
+
+    public function test_cache_ttl_bounds_how_long_an_unflushed_change_stays_hidden(): void
+    {
+        foreach (['60' => 60, 'not a number' => 3600] as $configured => $seconds) {
+            Cache::flush();
+            TopbarMenuItem::query()->delete();
+            Carbon::setTestNow('2026-03-01 12:00:00');
+            config()->set('filament-topbar-menu.cache_ttl', $configured);
+
+            TopbarMenuItem::create(['label' => 'Before', 'url' => 'https://example.com']);
+            $this->assertSame(['Before'], $this->freshLabels(), (string) $configured);
+
+            // A write past the model fires no flush: only the TTL ends it.
+            TopbarMenuItem::query()->toBase()->update(['label' => 'After']);
+
+            Carbon::setTestNow(Carbon::now()->addSeconds($seconds - 1));
+            $this->assertSame(['Before'], $this->freshLabels(), (string) $configured);
+
+            Carbon::setTestNow(Carbon::now()->addSeconds(2));
+            $this->assertSame(['After'], $this->freshLabels(), (string) $configured);
+        }
+
+        Carbon::setTestNow();
     }
 
     public function test_cached_items_rehydrate_into_working_models_with_children(): void
@@ -428,5 +453,17 @@ class MenuCacheTest extends TestCase
         $visible = TopbarMenu::visibleItems(null);
 
         $this->assertSame(['Real'], $visible->pluck('label')->all());
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function freshLabels(): array
+    {
+        // A new request: scoped instances and facade roots both go.
+        app()->forgetScopedInstances();
+        Facade::clearResolvedInstances();
+
+        return array_values(TopbarMenu::items()->pluck('label')->all());
     }
 }

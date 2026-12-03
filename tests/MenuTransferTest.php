@@ -15,6 +15,33 @@ use Vaslv\FilamentTopbarMenu\TopbarMenu;
 class MenuTransferTest extends TestCase
 {
     /**
+     * One malformed value per validation branch, with the path the message
+     * must name so a hand-edited file can be fixed.
+     *
+     * @return array<string, array{array<string, mixed>|string, string}>
+     */
+    public static function malformedItemProvider(): array
+    {
+        $item = ['label' => 'Item', 'url' => 'https://example.com'];
+
+        return [
+            'not an object' => ['just a string', '[items.0]'],
+            'unknown type' => [[...$item, 'type' => 'link'], '[items.0.type]'],
+            'unknown target' => [[...$item, 'target' => '_top'], '[items.0.target]'],
+            'non-string route' => [[...$item, 'route' => ['dashboard']], '[items.0.route]'],
+            'non-string icon' => [[...$item, 'icon' => 7], '[items.0.icon]'],
+            'over-long route' => [[...$item, 'route' => str_repeat('r', 256)], '[items.0.route]'],
+            'non-boolean is_active' => [[...$item, 'is_active' => 'yes'], '[items.0.is_active]'],
+            'non-integer sort' => [[...$item, 'sort' => '1'], '[items.0.sort]'],
+            'non-array children' => [[...$item, 'children' => 'none'], '[items.0.children]'],
+            'non-array visibility' => [[...$item, 'visibility' => 'auth'], '[items.0.visibility]'],
+            'non-array roles' => [[...$item, 'visibility' => ['roles' => 'admin']], '[items.0.visibility.roles]'],
+            'non-string role' => [[...$item, 'visibility' => ['roles' => [1]]], '[items.0.visibility.roles]'],
+            'bad child' => [[...$item, 'children' => [['label' => '']]], '[items.0.children.0.label]'],
+        ];
+    }
+
+    /**
      * Links that are not http(s) and are imported anyway, because the render
      * path renders them.
      *
@@ -321,6 +348,29 @@ class MenuTransferTest extends TestCase
 
         $this->assertNotSame($existing->id, $imported->id);
         $this->assertNull($imported->parent_id);
+    }
+
+    /**
+     * @param  array<string, mixed>|string  $item
+     */
+    #[DataProvider('malformedItemProvider')]
+    public function test_import_names_the_first_malformed_value_and_writes_nothing(array|string $item, string $path): void
+    {
+        $this->seedMenu();
+        $before = TopbarMenuItem::count();
+
+        try {
+            $this->transfer()->import([
+                'plugin' => MenuTransfer::PLUGIN,
+                'format' => MenuTransfer::FORMAT,
+                'items' => [$item],
+            ], replace: true);
+            $this->fail('A malformed item must be refused.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString($path, $exception->getMessage());
+        }
+
+        $this->assertSame($before, TopbarMenuItem::count());
     }
 
     public function test_import_rejects_a_favicon_url_that_could_break_out_of_the_css_sink(): void
