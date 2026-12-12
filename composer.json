@@ -26,7 +26,7 @@
         "laravel/pint": "^1.18",
         "orchestra/testbench": "^10.0|^11.0",
         "phpunit/phpunit": "^11.5|^12.0|^13.4.8",
-        "vaslv/composer-release": "^0.3"
+        "vaslv/composer-release": "^1.0"
     },
     "suggest": {
         "ext-intl": "Native IDN conversion for internationalized domains; without it the symfony/polyfill-intl-idn that Laravel installs is used."
