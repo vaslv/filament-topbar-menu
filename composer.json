@@ -23,7 +23,7 @@
     },
     "require-dev": {
         "larastan/larastan": "^3.9",
-        "laravel/pint": "^1.18",
+        "laravel/pint": "^1.32.2",
         "orchestra/testbench": "^10.0|^11.0",
         "phpunit/phpunit": "^11.5|^12.0|^13.4.8",
         "vaslv/composer-release": "^1.0"

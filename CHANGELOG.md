@@ -5,6 +5,16 @@ All notable changes to `filament-topbar-menu` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.1]
+
+### Changed
+
+- Development: Pint is raised to `^1.32.2` (earlier versions are affected by
+  GHSA-x3fj-vxgr-g763, and Composer refuses to install them); those versions
+  need PHP 8.3, so the CI test matrix installs without Pint, which only the
+  quality job runs. PHPUnit stays below 13.5: `orchestra/testbench-core` 11.7
+  declares a conflict with it. Nothing changes for consumers.
+
 ## [1.13.0]
 
 ### Changed

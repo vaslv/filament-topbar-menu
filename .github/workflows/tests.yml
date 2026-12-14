@@ -40,6 +40,11 @@ jobs:
           extensions: intl, pdo_sqlite
           coverage: none
 
+      # Pint runs in the quality job only; its versions without the advisory
+      # GHSA-x3fj-vxgr-g763 need PHP 8.3, so Composer cannot install it on PHP 8.2.
+      - name: Drop Pint from the test install
+        run: composer remove --dev laravel/pint --no-interaction --no-update
+
       - name: Install dependencies
         run: |
           if [ "${{ matrix.dependencies }}" = "lowest" ]; then
